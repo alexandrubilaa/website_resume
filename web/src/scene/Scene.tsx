@@ -19,15 +19,19 @@ const NODE_LINE = 0.3 // 节点"终点"参考线：条目顶部到达视口该�
 // 所有光源（HDRI 环境 + 半球 + 主/补方向光）
 function Lights() {
   const c = {
-    envIntensity: 0.95,
-    hemiIntensity: 1.15,
+    envIntensity: 0.72,
+    ambientIntensity: 0.45,
+    hemiIntensity: 1.05,
     hemiSky: '#ffffff',
-    hemiGround: '#404040',
-    keyIntensity: 2.35,
-    keyColor: '#ffd9c6',
+    hemiGround: '#555555',
+    keyIntensity: 2.1,
+    keyColor: '#fff1e6',
     keyPos: [5, 8, 5] as [number, number, number],
-    fillIntensity: 2.25,
-    fillColor: '#9fc6ff',
+    frontFillIntensity: 0.9,
+    frontFillColor: '#ffffff',
+    frontFillPos: [0, 1.5, 3] as [number, number, number],
+    fillIntensity: 1.8,
+    fillColor: '#cfe0ff',
     fillPos: [-5, 4, -4] as [number, number, number],
   }
 
@@ -39,9 +43,10 @@ function Lights() {
         rotationY={0}
         rotationZ={0}
         asBackground={true}
-        bgIntensity={0.88}
+        bgIntensity={0.85}
         bgBlur={0.035}
       />
+      <ambientLight intensity={c.ambientIntensity} />
       <hemisphereLight args={[c.hemiSky, c.hemiGround, c.hemiIntensity]} />
       <directionalLight
         position={c.keyPos}
@@ -52,6 +57,7 @@ function Lights() {
         shadow-bias={-0.0004}
         shadow-normalBias={0.025}
       />
+      <directionalLight position={c.frontFillPos} intensity={c.frontFillIntensity} color={c.frontFillColor} />
       <directionalLight position={c.fillPos} intensity={c.fillIntensity} color={c.fillColor} />
     </>
   )
