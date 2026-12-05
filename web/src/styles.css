@@ -117,10 +117,12 @@ canvas {
   flex-direction: column;
   align-items: center;
   gap: 10px;
-  font-size: 10px;
-  letter-spacing: 0.32em;
+  font-size: clamp(12px, 1.05vw, 13.5px);
+  font-weight: 600;
+  letter-spacing: 0.28em;
   text-transform: uppercase;
-  color: var(--muted);
+  color: rgba(244, 241, 234, 0.85);
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.45);
   pointer-events: none;
 }
 
@@ -222,20 +224,24 @@ canvas {
   transform: translate(50%, 50%);
 }
 
-/* 角标元数据小字 */
+/* 角标元数据 */
 .hero-meta {
   position: absolute;
-  font-size: clamp(9px, 0.9vw, 11px);
-  letter-spacing: 0.26em;
+  font-size: clamp(11.5px, 1.08vw, 14px);
+  font-weight: 500;
+  letter-spacing: 0.22em;
   text-transform: uppercase;
-  line-height: 1.6;
-  color: rgba(244, 241, 234, 0.46);
+  line-height: 1.55;
+  color: rgba(244, 241, 234, 0.78);
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.45);
 }
 .hero-meta .hm-name {
   display: block;
+  font-size: clamp(14px, 1.35vw, 18px);
+  font-weight: 600;
   text-transform: none;
-  letter-spacing: 0.12em;
-  color: rgba(244, 241, 234, 0.7);
+  letter-spacing: 0.08em;
+  color: rgba(244, 241, 234, 0.96);
 }
 .hm-tl {
   top: calc(var(--m) + 16px);
@@ -252,10 +258,10 @@ canvas {
 }
 .hm-right {
   top: 50%;
-  right: calc(var(--m) + 7px);
+  right: calc(var(--m) + 10px);
   writing-mode: vertical-rl;
   transform: translateY(-50%);
-  letter-spacing: 0.3em;
+  letter-spacing: 0.24em;
 }
 
 /* 窄屏隐藏侧边竖排，避免拥挤 */
@@ -288,11 +294,11 @@ canvas {
 
 .about-body {
   margin: 0.55em auto 0;
-  max-width: min(720px, 90vw);
+  max-width: min(780px, 90vw);
   font-family: 'Cormorant Upright', 'Chiron GoRound TC', 'PingFang SC', 'Microsoft YaHei', serif;
   font-weight: 500;
-  font-size: clamp(14.5px, 1.35vw, 19px);
-  line-height: 1.48;
+  font-size: clamp(17px, 1.65vw, 23px);
+  line-height: 1.52;
   color: var(--ink);
   text-shadow: 0 2px 12px rgba(0, 0, 0, 0.55);
 }
@@ -349,25 +355,25 @@ canvas {
 
 /* ---------- 履历时间轴 ---------- */
 .resume {
-  /* 正文与 resume 间距拉大约一倍 */
-  padding: 20vh 24px 20vh;
+  /* 正文与 resume 间距拉大；底部留出充足停顿空间给第 5 节点再进入 Works */
+  padding: 20vh 24px 36vh;
 }
 
 .resume-title {
   /* 与时间轴同宽同位，左对齐（标题左边缘对齐时间轴左边缘） */
-  width: min(480px, 90vw);
+  width: min(540px, 90vw);
   margin: 0 6vw 0 auto;
   text-align: left;
   font-family: 'Cormorant Upright', 'Chiron GoRound TC', 'PingFang SC', serif;
   font-weight: 600;
-  font-size: clamp(28px, 5vw, 56px);
+  font-size: clamp(32px, 5.4vw, 62px);
   letter-spacing: 0.02em;
   color: var(--ink);
 }
 
 .timeline {
   position: relative;
-  width: min(480px, 90vw);
+  width: min(540px, 90vw);
   /* 靠右排布：左侧留给 3D 模型，时间轴贴画面右侧 */
   margin: 8vh 6vw 0 auto;
 }
@@ -391,9 +397,8 @@ canvas {
 }
 
 .tl-entry:last-child {
-  /* 末条尾部空间：与 .resume 底部 padding 合计约 70vh，
-     使滚到底时末条顶部正好停在视口 30vh（NODE_LINE）处、动画走满第 250 帧 */
-  padding-bottom: 38vh;
+  /* 末条（Stop 5）留出与前 4 条相当的滚动停顿窗口，避免一到达就立即滑入 Works */
+  padding-bottom: 92vh;
 }
 
 .tl-dot {
@@ -409,10 +414,11 @@ canvas {
 
 .tl-period {
   font-family: 'Helvetica Neue', system-ui, sans-serif;
-  font-size: 13px;
-  letter-spacing: 0.18em;
-  color: rgba(244, 241, 234, 0.72);
-  margin-bottom: 0.6em;
+  font-size: 14.5px;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  color: rgba(244, 241, 234, 0.78);
+  margin-bottom: 0.55em;
 }
 
 .tl-head {
@@ -422,9 +428,9 @@ canvas {
 }
 
 .tl-place {
-  font-size: clamp(18px, 2.4vw, 26px);
+  font-size: clamp(22px, 2.8vw, 32px);
   font-weight: 600;
-  line-height: 1.25;
+  line-height: 1.22;
   color: var(--ink);
 }
 
@@ -449,9 +455,9 @@ canvas {
 
 .tl-role {
   margin-top: 0.4em;
-  font-size: clamp(15.5px, 1.3vw, 17.5px);
+  font-size: clamp(18px, 1.55vw, 21px);
   line-height: 1.45;
-  color: rgba(244, 241, 234, 0.84);
+  color: rgba(244, 241, 234, 0.88);
 }
 
 .tl-points {
@@ -459,15 +465,15 @@ canvas {
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 0.7em;
+  gap: 0.75em;
 }
 
 .tl-points li {
   position: relative;
   padding-left: 1.1em;
-  font-size: clamp(15px, 1.25vw, 16.5px);
-  line-height: 1.72;
-  color: rgba(244, 241, 234, 0.95);
+  font-size: clamp(17px, 1.45vw, 19.5px);
+  line-height: 1.7;
+  color: rgba(244, 241, 234, 0.96);
 }
 
 .tl-points li::before {
@@ -931,7 +937,7 @@ canvas {
 .wk-card-tagline {
   display: block;
   margin-top: 0.7em;
-  font-size: clamp(12px, 1.2vw, 14px);
+  font-size: clamp(14.5px, 1.4vw, 17px);
   letter-spacing: 0.06em;
   color: var(--muted);
 }
@@ -1026,11 +1032,11 @@ canvas {
 }
 
 .wk-line-name {
-  font-size: clamp(15px, 1.45vw, 18px);
+  font-size: clamp(18px, 1.75vw, 22px);
   font-weight: 400;
-  line-height: 1.42;
+  line-height: 1.38;
   letter-spacing: 0.01em;
-  color: rgba(244, 241, 234, 0.92);
+  color: rgba(244, 241, 234, 0.94);
   transition: color 0.2s ease;
 }
 .wk-line-btn:hover .wk-line-name,
@@ -1050,16 +1056,16 @@ canvas {
   max-width: 46%;
 }
 .wk-line-num {
-  font-size: clamp(12.5px, 1.2vw, 14.5px);
+  font-size: clamp(14.5px, 1.35vw, 17px);
   font-weight: 500;
   letter-spacing: 0.04em;
   color: #ffd9b3;
   white-space: nowrap;
 }
 .wk-line-tag {
-  font-size: clamp(11.5px, 1.1vw, 13px);
+  font-size: clamp(13px, 1.2vw, 15px);
   letter-spacing: 0.03em;
-  color: rgba(244, 241, 234, 0.56);
+  color: rgba(244, 241, 234, 0.62);
   white-space: nowrap;
 }
 .wk-line-tag::before {
@@ -1093,7 +1099,7 @@ canvas {
   gap: 10px;
 }
 .wk-foot-line {
-  font-size: clamp(13px, 1.25vw, 15px);
+  font-size: clamp(15px, 1.4vw, 17.5px);
   line-height: 1.75;
   color: var(--muted);
 }
@@ -1229,7 +1235,7 @@ canvas {
 }
 .wk-detail-sub {
   margin-top: 0.7em;
-  font-size: clamp(12px, 1.2vw, 14px);
+  font-size: clamp(14.5px, 1.4vw, 17px);
   letter-spacing: 0.08em;
   color: var(--muted);
 }
@@ -1240,26 +1246,26 @@ canvas {
   margin-top: 1.1em;
 }
 .wk-badge {
-  font-size: clamp(11px, 1.1vw, 12px);
+  font-size: clamp(13px, 1.2vw, 14.5px);
   letter-spacing: 0.04em;
   line-height: 1;
-  padding: 6px 12px;
+  padding: 7px 14px;
   border-radius: 999px;
-  color: rgba(244, 241, 234, 0.78);
+  color: rgba(244, 241, 234, 0.84);
   background: rgba(244, 241, 234, 0.05);
   border: 1px solid var(--line);
 }
 .wk-detail-desc {
-  font-size: clamp(16px, 1.5vw, 18.5px);
-  line-height: 1.85;
-  color: rgba(244, 241, 234, 0.86);
+  font-size: clamp(18.5px, 1.75vw, 22px);
+  line-height: 1.82;
+  color: rgba(244, 241, 234, 0.9);
 }
 
 /* markdown 正文排版 */
 .wk-md {
-  font-size: clamp(16px, 1.5vw, 18.5px);
-  line-height: 1.85;
-  color: rgba(244, 241, 234, 0.86);
+  font-size: clamp(18.5px, 1.75vw, 22px);
+  line-height: 1.82;
+  color: rgba(244, 241, 234, 0.9);
 }
 .wk-md > :first-child {
   margin-top: 0;
@@ -1501,18 +1507,22 @@ canvas {
     text-align: left;
   }
 
+  .tl-entry:last-child {
+    padding-bottom: 44vh;
+  }
+
   /* 窄屏字号整体放大一档，作品文字更醒目 */
   .wk-card-title {
     font-size: clamp(27px, 7.4vw, 36px);
   }
   .wk-line-name {
-    font-size: 15.5px;
+    font-size: 18px;
   }
   .wk-line-num {
-    font-size: 12.5px;
+    font-size: 14.5px;
   }
   .wk-line-tag {
-    font-size: 11.5px;
+    font-size: 13px;
   }
 }
 

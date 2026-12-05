@@ -116,7 +116,7 @@ export default function App() {
           <span className="hm-name">Alexandru-Mihai Bîlă</span>
           <span>Computer Science &amp; Engineering Student</span>
         </div>
-        <div className="hero-meta hm-tr">Portfolio | 2026</div>
+        <div className="hero-meta hm-tr">Portfolio | 2027</div>
         <div className="hero-meta hm-bl">C/C++ | Linux | Applied AI</div>
         <div className="hero-meta hm-right">Bucharest | Interactive Résumé</div>
       </motion.div>
