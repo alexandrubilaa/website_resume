@@ -1,97 +1,64 @@
 import { motion } from 'framer-motion'
-import { SOCIAL_ICONS } from './SocialIcons'
 import { FOCUS_POINTS } from '../data/focusPoints'
 
-// 履历数据（双语）。数量须与 FOCUS_POINTS（5 个节点）一致。
-interface ResumeGroup {
-  heading?: string
-  logoImg?: string
-  sub?: string
-  link?: string
-  items?: string[]
-  links?: { id: string; label: string; href: string }[]
-}
 interface ResumeEntry {
   period: string
   place: string
   role?: string
-  logo?: { src: string; alt: string }
   points?: string[]
-  groups?: ResumeGroup[]
-}
-const RESUME: Record<'en' | 'zh', { title: string; entries: ResumeEntry[] }> = {
-  en: {
-    title: 'Résumé',
-    entries: [
-      {
-        period: 'Milestone 01',
-        place: 'Education',
-        role: 'Degree & Focus',
-      },
-      {
-        period: 'Milestone 02',
-        place: 'Experience 01',
-        role: 'Role',
-        points: ['Replace with your own experience details.'],
-      },
-      {
-        period: 'Milestone 03',
-        place: 'Experience 02',
-        role: 'Role',
-        points: ['Replace with your own experience details.'],
-      },
-      {
-        period: 'Milestone 04',
-        place: 'Achievement',
-        role: 'Highlight',
-        points: ['Replace with your own milestone details.'],
-      },
-      {
-        period: 'Milestone 05',
-        place: 'Current Focus',
-        role: 'Focus Area',
-        points: ['Replace with what you are building now.'],
-      },
-    ],
-  },
-  zh: {
-    title: 'Résumé',
-    entries: [
-      {
-        period: '节点 01',
-        place: '教育经历',
-        role: '学位与专业',
-      },
-      {
-        period: '节点 02',
-        place: '经历 01',
-        role: '角色',
-        points: ['请替换为你的个人经历。'],
-      },
-      {
-        period: '节点 03',
-        place: '经历 02',
-        role: '角色',
-        points: ['请替换为你的个人经历。'],
-      },
-      {
-        period: '节点 04',
-        place: '代表成果',
-        role: '亮点',
-        points: ['请替换为你的个人成果。'],
-      },
-      {
-        period: '节点 05',
-        place: '当前方向',
-        role: '专注领域',
-        points: ['请替换为你当前正在做的事。'],
-      },
-    ],
-  },
 }
 
-// 履历条目依次对应 glb 里的聚焦锚点（相机停靠点），顺序须与 entries 一致。
-// 名单是唯一真源，见 data/focusPoints.ts（Scene.tsx 也从那里取）。
+// Exactly 5 entries matching FOCUS_POINTS (focus-1..focus-5) and Fluent Emoji stickers 01..05:
+// 01: Graduation cap, 02: Laptop, 03: Trophy, 04: Racing car, 05: Hot beverage.
+const RESUME: { title: string; entries: ResumeEntry[] } = {
+  title: 'Résumé',
+  entries: [
+    {
+      period: '2024–2028',
+      place: 'POLITEHNICA University of Bucharest',
+      role: 'B.Sc. in Computer Science & Engineering',
+      points: [
+        'Coursework and certifications in Operating Systems, POSIX systems, networking (Cisco CCNA 2 & 3), and Quantum Computing.',
+        'Graduated from "Ion C. Brătianu" National College, Pitești (2020–2024).',
+      ],
+    },
+    {
+      period: 'Systems & Software',
+      place: 'Low-Level Systems & Software Engineering',
+      role: 'C, C++, x86 Assembly & Linux',
+      points: [
+        'Built multithreaded and system-level software using POSIX APIs, pthreads, IPC, GDB, and Valgrind.',
+        'Earned multiple 1st-place regional informatics competition awards.',
+      ],
+    },
+    {
+      period: '2026 | Awards',
+      place: 'Hackathons & Academic Competitions',
+      role: 'Smarthack XI Innovation Prize',
+      points: [
+        'Awarded the Innovation Prize with Siemens recognition at Smarthack XI 2026 for VoltCompute, plus 3rd Prize at Innovation Labs AI Bootcamp for REVi.',
+        'Pre-university honors include NASA Space Settlement 3rd Prize (Individual) and Bronze Medals at the National Mathematics (2x) and Physics Olympiads.',
+      ],
+    },
+    {
+      period: 'Motorsport',
+      place: 'Competitive Sim Racing',
+      role: 'Assetto Corsa & iRacing',
+      points: [
+        'Regional competition winner across Assetto Corsa and iRacing endurance and GT championships.',
+      ],
+    },
+    {
+      period: 'Craft & Community',
+      place: 'Specialty Coffee & Brewing',
+      role: 'Sensory & Extraction',
+      points: [
+        'Active specialty coffee enthusiast attending professional cupping sessions, sensory calibration, and barista brewing courses.',
+      ],
+    },
+  ],
+}
+
 const POINT_ORDER = FOCUS_POINTS
 
 const EASE = [0.22, 1, 0.36, 1]
@@ -102,57 +69,6 @@ const containerV = {
 const itemV = {
   hidden: { opacity: 0, y: 26 },
   show: { opacity: 1, y: 0, transition: { duration: 0.75, ease: EASE } },
-}
-
-function Group({ group }: { group: ResumeGroup }) {
-  const heading = group.link ? (
-    <a className="about-link" href={group.link} target="_blank" rel="noopener noreferrer">
-      {group.heading}
-    </a>
-  ) : (
-    <span>{group.heading}</span>
-  )
-
-  return (
-    <motion.div className="tl-group" variants={itemV}>
-      <div className="tl-group-head">
-        {group.logoImg && (
-          <span className="tl-group-logo">
-            <img src={group.logoImg} alt={group.heading || ''} loading="lazy" />
-          </span>
-        )}
-        {heading}
-        {group.sub && <span className="tl-group-sub">{group.sub}</span>}
-      </div>
-      {group.items && (
-        <ul className="tl-points">
-          {group.items.map((it, i) => (
-            <li key={i}>{it}</li>
-          ))}
-        </ul>
-      )}
-      {group.links && (
-        <div className="tl-logos">
-          {group.links.map((l) => {
-            const Icon = SOCIAL_ICONS[l.id as keyof typeof SOCIAL_ICONS]
-            return (
-              <a
-                key={l.id}
-                className="tl-logo"
-                href={l.href}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label={l.label}
-                title={l.label}
-              >
-                <Icon />
-              </a>
-            )
-          })}
-        </div>
-      )}
-    </motion.div>
-  )
 }
 
 function Entry({ entry, index }: { entry: ResumeEntry; index: number }) {
@@ -166,20 +82,11 @@ function Entry({ entry, index }: { entry: ResumeEntry; index: number }) {
       viewport={{ once: true, margin: '-12% 0px -12% 0px' }}
     >
       <motion.span className="tl-dot" variants={itemV} aria-hidden="true" />
-      {/* tl-body 包住文字内容（点保持在外做时间轴标记）：移动端可给它加卡片衬底，
-          且它紧贴内容高度，不含 tl-entry 用于排布的大 padding。
-          用普通 div（非 motion）：framer 变体经 React context 穿透它，叶子元素仍是
-          tl-entry 的直接 stagger 子级，入场动画与包裹前完全一致。 */}
       <div className="tl-body">
         <motion.div className="tl-period" variants={itemV}>
           {entry.period}
         </motion.div>
         <motion.div className="tl-head" variants={itemV}>
-          {entry.logo && (
-            <span className="tl-logo-chip">
-              <img src={entry.logo.src} alt={entry.logo.alt} loading="lazy" />
-            </span>
-          )}
           <h3 className="tl-place">{entry.place}</h3>
         </motion.div>
         {entry.role && (
@@ -194,16 +101,14 @@ function Entry({ entry, index }: { entry: ResumeEntry; index: number }) {
             ))}
           </motion.ul>
         )}
-        {entry.groups && entry.groups.map((g, i) => <Group key={i} group={g} />)}
       </div>
     </motion.div>
   )
 }
 
-export default function Resume({ lang }: { lang: 'en' | 'zh' }) {
-  const data = RESUME[lang]
+export default function Resume() {
   return (
-    <section className="resume" lang={lang}>
+    <section className="resume" lang="en">
       <motion.h2
         className="resume-title"
         initial={{ opacity: 0, y: 20 }}
@@ -211,11 +116,11 @@ export default function Resume({ lang }: { lang: 'en' | 'zh' }) {
         viewport={{ once: true, margin: '-10% 0px' }}
         transition={{ duration: 0.7, ease: EASE }}
       >
-        {data.title}
+        {RESUME.title}
       </motion.h2>
       <div className="timeline">
-        {data.entries.map((e, i) => (
-          <Entry key={i} entry={e} index={i} />
+        {RESUME.entries.map((e, i) => (
+          <Entry key={POINT_ORDER[i]} entry={e} index={i} />
         ))}
       </div>
     </section>

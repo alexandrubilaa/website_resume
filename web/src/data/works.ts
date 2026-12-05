@@ -1,22 +1,8 @@
-// 作品集数据（双语）。5 大板块 → 点击展开作品详情。
-// 纯数据驱动：增删板块 / 作品只改本文件，Works.jsx 仅负责渲染。
-//
-// 板块字段：
-//   id        唯一标识（用于 framer layoutId 共享元素动画）
-//   no        编号 '01'…'05'
-//   title     板块标题
-//   tagline   索引行右侧一句话
-//   items[]   扁平作品列表：{ name, meta?, tags?, link? }
-//             点击 item 弹出全屏详情，可补充可选媒体/文案字段：
-//             { image?, video?, year?, desc? }（缺省时媒体用占位、简介回退 meta/标签）
-//   groups[]  分组作品（与 items 二选一）：{ heading, items: string[] }
-//   awards[]  奖项 chip（可选）
-//   footer    底部技术/备注一行（可选）
-
 export interface WorkListItem {
   name: string
   meta?: string
   tags?: string[]
+  desc?: string
   link?: string
   slug?: string
 }
@@ -37,7 +23,7 @@ export interface WorkSection {
   footer?: string
 }
 
-export interface WorksLang {
+export interface WorksData {
   title: string
   closeLabel: string
   openLabel: string
@@ -45,86 +31,86 @@ export interface WorksLang {
   awardsLabel: string
   visitLabel: string
   detailPlaceholder: string
-  phImageLabel: string
-  phButtonLabel: string
   countLabel: (n: number) => string
   sections: WorkSection[]
 }
 
-export const WORKS: Record<'zh' | 'en', WorksLang> = {
-  zh: {
-    title: 'Works',
-    closeLabel: '返回',
-    openLabel: '展开作品',
-    hint: '继续下滑',
-    awardsLabel: '获奖',
-    visitLabel: '访问作品',
-    detailPlaceholder: '你的作品介绍',
-    phImageLabel: '图片 / 视频',
-    phButtonLabel: '跳转按钮',
-    countLabel: (n) => `${n} 件作品`,
-    sections: [
-      {
-        id: 'featured',
-        no: '01',
-        title: '代表项目',
-        tagline: '系统 · AI · 工程',
-        items: [
-          { name: '项目 01', meta: '占位条目', slug: 'project-01' },
-          { name: '项目 02', meta: '占位条目', slug: 'project-02' },
-        ],
-      },
-      {
-        id: 'experiments',
-        no: '02',
-        title: '实验与研究',
-        tagline: '工具 · 原型',
-        items: [
-          { name: '项目 03', meta: '占位条目', slug: 'project-03' },
-        ],
-      },
-    ],
-  },
-  en: {
-    title: 'Works',
-    closeLabel: 'Back',
-    openLabel: 'Explore',
-    hint: 'Keep scrolling',
-    awardsLabel: 'Awards',
-    visitLabel: 'Visit site',
-    detailPlaceholder: 'Your work description',
-    phImageLabel: 'Image / Video',
-    phButtonLabel: 'Link button',
-    countLabel: (n) => `${n} works`,
-    sections: [
-      {
-        id: 'featured',
-        no: '01',
-        title: 'Featured Projects',
-        tagline: 'Systems · AI · Engineering',
-        items: [
-          { name: 'Project 01', meta: 'Placeholder', slug: 'project-01' },
-          { name: 'Project 02', meta: 'Placeholder', slug: 'project-02' },
-        ],
-      },
-      {
-        id: 'experiments',
-        no: '02',
-        title: 'Experiments',
-        tagline: 'Tools · Prototypes',
-        items: [
-          { name: 'Project 03', meta: 'Placeholder', slug: 'project-03' },
-        ],
-      },
-    ],
-  },
+export const WORKS: WorksData = {
+  title: 'Works',
+  closeLabel: 'Back',
+  openLabel: 'Explore',
+  hint: 'Keep scrolling',
+  awardsLabel: 'Awards',
+  visitLabel: 'View on GitHub',
+  detailPlaceholder: 'Project details available on GitHub.',
+  countLabel: (n) => `${n} works`,
+  sections: [
+    {
+      id: 'applied-ai',
+      no: '01',
+      title: 'Applied AI & ML',
+      tagline: 'Hackathon Winners | Python | Machine Learning',
+      items: [
+        {
+          name: 'VoltCompute',
+          meta: 'Renewable-to-Compute Balancer',
+          tags: ['Python', 'XGBoost', 'LightGBM', 'Pydantic'],
+          desc: 'Forecasts renewable energy surplus and dynamically schedules academic GPU/HPC workloads; awarded the Innovation Prize with Siemens recognition at Smarthack XI 2026.',
+          link: 'https://github.com/alexandrubilaa',
+          slug: 'voltcompute',
+        },
+        {
+          name: 'REVi',
+          meta: 'AI-Based Review Filtering Engine',
+          tags: ['Python', 'Machine Learning', 'NLP'],
+          desc: 'Filters noisy e-commerce reviews to surface high-signal feedback; awarded 3rd Prize at Innovation Labs AI Bootcamp and in active integration discussions with Romanian companies.',
+          link: 'https://github.com/alexandrubilaa',
+          slug: 'revi',
+        },
+      ],
+      awards: [
+        'Innovation Prize (Siemens Recognition), Smarthack XI 2026',
+        '3rd Prize, Innovation Labs AI Bootcamp',
+      ],
+    },
+    {
+      id: 'systems-c',
+      no: '02',
+      title: 'Systems & C Engineering',
+      tagline: 'POSIX | Concurrency | Algorithms',
+      items: [
+        {
+          name: 'Mini Unix Shell',
+          meta: 'POSIX Command-Line Interpreter',
+          tags: ['C', 'Linux', 'fork/exec'],
+          desc: 'Command-line interpreter supporting pipelines, I/O redirection, signal handling, and background execution.',
+          link: 'https://github.com/alexandrubilaa',
+          slug: 'mini-unix-shell',
+        },
+        {
+          name: 'Multithreaded Parallel Packet Filter',
+          meta: 'Network Packet Processor',
+          tags: ['C', 'pthreads', 'Mutexes/Condvars'],
+          desc: 'Producer-consumer multithreaded architecture synchronizing concurrent packet inspection across threads.',
+          link: 'https://github.com/alexandrubilaa',
+          slug: 'parallel-packet-filter',
+        },
+        {
+          name: 'Image Editor & Contour Detector',
+          meta: 'C Graphics & Marching Squares Engine',
+          tags: ['C', 'Algorithms'],
+          desc: 'Image rotation, blurring, color adjustments, and boundary extraction using the marching squares algorithm.',
+          link: 'https://github.com/alexandrubilaa',
+          slug: 'image-editor-contour-detector',
+        },
+      ],
+      footer: 'Code & experiments | github.com/alexandrubilaa',
+    },
+  ],
 }
 
-// 板块配图（横向画廊每张卡片左侧的整高封面）。放到 public/works/covers/ 下。
-// 缺图时左栏用大编号渐变占位，放入图片后自动点亮。
 export const SECTION_COVERS: Record<string, string> = {}
 
-// 统计一个板块的作品数（items 或 groups 求和），用于索引行 hover 显示
 export function sectionCount(section: WorkSection): number {
   if (section.items) return section.items.length
   if (section.groups) return section.groups.reduce((n, g) => n + g.items.length, 0)

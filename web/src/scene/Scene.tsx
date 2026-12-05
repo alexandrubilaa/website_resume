@@ -105,11 +105,13 @@ function Man2({
   }
 
   const get = useThree((s) => s.get)
+  const gl = useThree((s) => s.gl)
   const { scene, animations } = useGLTF(`${import.meta.env.BASE_URL}models/me.glb`)
 
   // 克隆模型；收集眼睛对象、聚焦锚点对象、glb 自带相机、各锚点景深开关
   const { model, eyes, points, startPoint, glbCam, focusNode, dof } = useMemo(() => {
     const clone = scene.clone(true)
+    const maxAniso = Math.min(16, gl.capabilities.getMaxAnisotropy())
     const eyes: any[] = []
     const pmap: Record<string, any> = {}
     let startPoint: any = null
@@ -120,17 +122,23 @@ function Man2({
         const isSticker = o.name.startsWith('sticker')
         o.castShadow = !isSticker
         o.receiveShadow = true
-        if (isSticker) {
-          const mats = Array.isArray(o.material) ? o.material : [o.material]
-          mats.forEach((m: any) => {
-            if (!m) return
+        const mats = Array.isArray(o.material) ? o.material : [o.material]
+        mats.forEach((m: any) => {
+          if (!m) return
+          for (const tex of [m.map, m.normalMap, m.roughnessMap, m.metalnessMap]) {
+            if (tex) {
+              tex.anisotropy = maxAniso
+              tex.needsUpdate = true
+            }
+          }
+          if (isSticker) {
             m.polygonOffset = true
             m.polygonOffsetFactor = -2
             m.polygonOffsetUnits = -2
             m.depthWrite = false
             m.needsUpdate = true
-          })
-        }
+          }
+        })
       }
       if (o.isCamera) glbCam = o
       // 首页锚点：兼容旧名 focus-start 与 intro3d 统一命名 focus-0
@@ -190,7 +198,7 @@ function Man2({
         worksRange: effRange(works),
       },
     }
-  }, [scene])
+  }, [scene, gl])
 
   // 相机动画总帧数：从 CameraAction clip 读（回退到最长 clip / 默认履历+入场+横移），不写死。
   // 作品区帧段 = [RESUME_FRAMES, totalFrames]，长度随 glb 而定（当前 me.glb 为 100 帧）。
@@ -268,7 +276,7 @@ function Man2({
     const a = 1 - Math.pow(cam.damping, dt)
 
     // 1) 由履历锚点（文档坐标）算连续索引 s：
-    //    顶部 s≈-1，sysu 居中 s=0，hotsar=1 … zooop=4
+    //    顶部 s≈-1，首个节点居中 s=0，依次递增至末节点 s=M-1
     if (!anchorEls.current) {
       anchorEls.current = POINTS.map((n) => document.querySelector(`[data-point="${n}"]`))
     }
@@ -288,7 +296,7 @@ function Man2({
       const refLine = window.scrollY + window.innerHeight * NODE_LINE
       const tops = els.map((el: any) => el.getBoundingClientRect().top + window.scrollY)
       if (refLine <= tops[0]) {
-        // 顶部 → sysu 的渐入段：scrollY=0 时 s=-1（第 0 帧），sysu 到达参考线时 s=0
+        // 顶部 → 首节点的渐入段：scrollY=0 时 s=-1（第 0 帧），首节点到达参考线时 s=0
         const heroScroll = Math.max(1, tops[0] - window.innerHeight * NODE_LINE)
         sTarget = -1 + dwell(THREE.MathUtils.clamp(window.scrollY / heroScroll, 0, 1))
       } else if (refLine >= tops[M - 1]) {
@@ -487,13 +495,13 @@ function Post2({
   dofRangeRef: MutableRefObject<number>
 }) {
   const post = {
-    bloomIntensity: 0.6,
-    bloomThreshold: 0.82,
+    bloomIntensity: 0.45,
+    bloomThreshold: 0.88,
     dof: true,
-    startBokeh: 7.4,
-    startRange: 2.0,
-    focusBokeh: 11.0,
-    focusRange: 0.15,
+    startBokeh: 5.5,
+    startRange: 4.5,
+    focusBokeh: 7.5,
+    focusRange: 0.35,
     startBlendFrame: 48,
     endBlendFrame: RESUME_FRAMES - 50, // 末节点附近回到"起始帧"景深档（原 250−50=200）
   }
@@ -521,14 +529,14 @@ function Post2({
   })
 
   return (
-    <EffectComposer multisampling={0} stencilBuffer={false} depthBuffer>
+    <EffectComposer multisampling={4} stencilBuffer={false} depthBuffer>
       {(post.dof ? (
         <DepthOfField
           ref={dofRef}
           target={[0, 1.3, 0]}
           worldFocusRange={post.focusRange}
           bokehScale={post.focusBokeh}
-          height={480}
+          height={720}
         />
       ) : null) as any}
       <Bloom
