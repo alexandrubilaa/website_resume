@@ -546,24 +546,6 @@ canvas {
   transform: translateY(-2px);
 }
 
-/* ZOOOP 动态 logo */
-.zooop-logo-link {
-  pointer-events: auto;
-  display: inline-flex;
-  color: var(--ink);
-  transition: color 0.2s ease;
-}
-
-.zooop-logo-link:hover {
-  color: #ffd9b3;
-}
-
-.zooop-logo {
-  display: block;
-  height: 20.8px;
-  width: auto;
-}
-
 /* 中文履历：行距放宽一点更耐读 */
 .resume[lang='zh'] .tl-points li,
 .resume[lang='zh'] .tl-role {

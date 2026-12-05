@@ -31,6 +31,32 @@ export default function Env({
     initialBg.current = scene.background
   }, [scene])
 
+  // Clamp ultra-bright sun texels (e.g. 65504 HALF_MAX in Poly Haven HDRIs) so HalfFloat
+  // postprocessing passes (Bloom mipmapBlur / DepthOfField) never overflow to Inf/NaN.
+  useEffect(() => {
+    const data: unknown = (texture.image as any)?.data
+    if (data instanceof Uint16Array) {
+      const MAX_HALF_16 = 0x4c00 // fp16 16.0
+      for (let i = 0; i < data.length; i++) {
+        if ((i & 3) === 3) continue
+        const v = data[i]
+        if (v >= 0x8000 || (v & 0x7c00) === 0x7c00) {
+          data[i] = v === 0x7c00 ? MAX_HALF_16 : 0
+        } else if (v > MAX_HALF_16) {
+          data[i] = MAX_HALF_16
+        }
+      }
+      texture.needsUpdate = true
+    } else if (data instanceof Float32Array) {
+      for (let i = 0; i < data.length; i++) {
+        if ((i & 3) === 3) continue
+        const v = data[i]
+        data[i] = Number.isFinite(v) ? Math.min(Math.max(v, 0), 16) : 0
+      }
+      texture.needsUpdate = true
+    }
+  }, [texture])
+
   // 作为光照/反射环境
   useEffect(() => {
     texture.mapping = THREE.EquirectangularReflectionMapping
