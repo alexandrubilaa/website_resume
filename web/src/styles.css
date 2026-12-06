@@ -864,10 +864,10 @@ canvas {
   display: flex;
   flex-direction: column;
   justify-content: flex-start;
-  gap: clamp(26px, 5vh, 56px);
+  gap: clamp(20px, 3.6vh, 42px);
   width: var(--wk-card-w);
   height: 100%;
-  padding: clamp(56px, 11vh, 132px) clamp(40px, 5vw, 76px) clamp(40px, 7vh, 80px);
+  padding: clamp(56px, 10vh, 118px) clamp(40px, 5vw, 76px) clamp(40px, 7vh, 72px);
   /* 去圆角，相邻处以左边框作分隔 */
   border: none;
   border-left: 1px solid var(--line);
@@ -880,13 +880,13 @@ canvas {
   border-right: 1px solid var(--line);
 }
 
-/* 小横图：右侧错落（align-self 右对齐 + 内缩留白），不抢主体 */
+/* 作品封面图：固定 3:2 比例，object-fit: cover 不变形 */
 .wk-card-cover {
   position: relative;
   flex: none;
   align-self: flex-end;
-  width: clamp(160px, 22vw, 240px);
-  margin-right: clamp(12px, 6%, 80px);
+  width: clamp(220px, 28vw, 320px);
+  margin-right: clamp(12px, 5%, 64px);
   aspect-ratio: 3 / 2;
   border-radius: 12px;
   overflow: hidden;
@@ -897,6 +897,7 @@ canvas {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: center;
   display: block;
 }
 .wk-card-cover-ph {
@@ -1590,6 +1591,11 @@ canvas {
   }
   .wk-card:last-child {
     border-right: none;
+  }
+  .wk-card-cover {
+    align-self: stretch;
+    width: 100%;
+    margin-right: 0;
   }
   /* 竖排下横移进度条 / 提示无意义 */
   .wk-progress,

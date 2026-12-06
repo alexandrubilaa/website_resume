@@ -34,7 +34,14 @@ function SectionCard({
 
       <div className="wk-card-cover">
         {cover && !coverError ? (
-          <img src={cover} alt={section.title} onError={() => setCoverError(true)} />
+          <img
+            src={cover}
+            alt={section.title}
+            loading="lazy"
+            decoding="async"
+            style={section.coverPosition ? { objectPosition: section.coverPosition } : undefined}
+            onError={() => setCoverError(true)}
+          />
         ) : (
           <div className="wk-card-cover-ph" aria-hidden="true">
             <span className="wk-card-cover-no">{section.no}</span>
@@ -98,7 +105,13 @@ function WorkDetail({
 
         {banner && !bannerError ? (
           <div className="wk-detail-banner">
-            <img src={banner} alt={title} onError={() => setBannerError(true)} />
+            <img
+              src={banner}
+              alt={title}
+              decoding="async"
+              style={section.coverPosition ? { objectPosition: section.coverPosition } : undefined}
+              onError={() => setBannerError(true)}
+            />
           </div>
         ) : (
           <div className="wk-detail-banner is-ph" aria-hidden="true">
