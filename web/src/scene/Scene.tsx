@@ -6,7 +6,8 @@ import * as THREE from 'three'
 import Env from './Env'
 import { FOCUS_POINTS, FRAMES_PER_NODE } from '../data/focusPoints'
 
-useGLTF.preload(`${import.meta.env.BASE_URL}models/me.glb`)
+const DRACO_PATH = `${import.meta.env.BASE_URL}draco/`
+useGLTF.preload(`${import.meta.env.BASE_URL}models/me.glb`, DRACO_PATH)
 
 // 聚焦锚点（glb 内 focus-* 空对象），顺序对应履历节点；名单是唯一真源，见 data/focusPoints.ts
 const POINTS = FOCUS_POINTS as readonly string[]
@@ -106,7 +107,7 @@ function Man2({
 
   const get = useThree((s) => s.get)
   const gl = useThree((s) => s.gl)
-  const { scene, animations } = useGLTF(`${import.meta.env.BASE_URL}models/me.glb`)
+  const { scene, animations } = useGLTF(`${import.meta.env.BASE_URL}models/me.glb`, DRACO_PATH)
 
   // 克隆模型；收集眼睛对象、聚焦锚点对象、glb 自带相机、各锚点景深开关
   const { model, eyes, points, startPoint, glbCam, focusNode, dof } = useMemo(() => {
@@ -503,7 +504,7 @@ function Post2({
     focusBokeh: 7.5,
     focusRange: 0.35,
     startBlendFrame: 48,
-    endBlendFrame: RESUME_FRAMES - 50, // 末节点附近回到"起始帧"景深档（原 250−50=200）
+    endBlendFrame: RESUME_FRAMES, // 保持第 5 节点近景景深，进入 Works（250→300）再平滑过渡回广角景深
   }
 
   const dofRef = useRef<any>(null)
@@ -512,10 +513,10 @@ function Post2({
     if (!e) return
     if (e.target && focusRef) e.target.copy(focusRef.current)
     // 权重 w=1 用"开始帧档"，w=0 用"聚焦点档"。
-    // 开头(f→0)和末节点(f→RESUME_FRAMES)都取开始帧档；中间各节点取聚焦点档。
+    // 开头(f→0)和 Works 入场段(RESUME_FRAMES→RESUME_FRAMES+WORKS_ENTRANCE)取广角档；全部 5 个时间轴节点取近景聚焦档。
     const f = frameRef ? frameRef.current : 0
     const wStart = 1 - THREE.MathUtils.smoothstep(f, 0, post.startBlendFrame)
-    const wEnd = THREE.MathUtils.smoothstep(f, post.endBlendFrame, RESUME_FRAMES)
+    const wEnd = THREE.MathUtils.smoothstep(f, post.endBlendFrame, RESUME_FRAMES + WORKS_ENTRANCE)
     const w = Math.max(wStart, wEnd)
     if (dofBokehRef && dofBokehRef.current >= 0) {
       // glb 自带逐锚点景深参数（intro3d 导出）：直接采用，忠实还原 intro3d 的虚化强度/清晰范围（bokeh=0 即该点关景深）。
