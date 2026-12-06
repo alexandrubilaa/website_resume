@@ -2,8 +2,8 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
 export default defineConfig({
-  // Relative asset paths so dist/ deploys cleanly to root or any GitHub Pages subpath.
-  base: './',
+  // GitHub Pages subpath: https://alexandrubilaa.github.io/website_resume/
+  base: '/website_resume/',
   plugins: [react()],
   server: { host: true, port: 5173 },
   build: {
