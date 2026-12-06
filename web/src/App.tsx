@@ -134,6 +134,14 @@ export default function App() {
             <a href="https://github.com/alexandrubilaa" target="_blank" rel="noopener noreferrer">
               GitHub
             </a>
+            <span className="site-footer-sep" aria-hidden="true">|</span>
+            <a
+              href="https://www.linkedin.com/in/alexandru-bila/"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              LinkedIn
+            </a>
           </div>
           <p className="site-footer-credit">
             Original 3D portfolio code by{' '}

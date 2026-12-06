@@ -2,127 +2,78 @@ import { useEffect, useRef, useState, type Ref } from 'react'
 import { motion, AnimatePresence, useScroll, useTransform } from 'framer-motion'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { WORKS, SECTION_COVERS, type WorkListItem, type WorkSection, type WorksData } from '../data/works'
+import { WORKS, type WorkSection, type WorksData } from '../data/works'
 import { getWorkDoc } from '../data/workDocs'
 
 const EASE = [0.22, 1, 0.36, 1]
 
-function WorkLine({ item, onOpen }: { item: WorkListItem; onOpen: (item: WorkListItem) => void }) {
-  const hasMeta = item.meta || (item.tags && item.tags.length)
-  return (
-    <li className="wk-line">
-      <button className="wk-line-btn" onClick={() => onOpen(item)}>
-        <span className="wk-line-name">{item.name}</span>
-        {hasMeta && (
-          <span className="wk-line-meta">
-            {item.meta && <span className="wk-line-num">{item.meta}</span>}
-            {item.tags &&
-              item.tags.map((t, i) => (
-                <span key={i} className="wk-line-tag">
-                  {t}
-                </span>
-              ))}
-          </span>
-        )}
-      </button>
-    </li>
-  )
+function resolveAsset(path?: string): string | null {
+  if (!path) return null
+  if (/^https?:\/\//.test(path)) return path
+  const clean = path.replace(/^\/+/, '')
+  return `${import.meta.env.BASE_URL}${clean}`
 }
 
 function SectionCard({
   section,
-  data,
   onOpen,
 }: {
   section: WorkSection
-  data: WorksData
-  onOpen: (item: WorkListItem) => void
+  onOpen: (section: WorkSection) => void
 }) {
   const [coverError, setCoverError] = useState(false)
-  const cover = SECTION_COVERS[section.id]
+  const cover = resolveAsset(section.coverImage)
+
   return (
-    <div className="wk-card">
+    <article className="wk-card">
       <div className="wk-card-head">
         <span className="wk-card-no">{section.no}</span>
         <h3 className="wk-card-title">{section.title}</h3>
-        <span className="wk-card-tagline">{section.tagline}</span>
+        <span className="wk-card-tagline">{section.subtitle}</span>
       </div>
+
       <div className="wk-card-cover">
         {cover && !coverError ? (
-          <img src={cover} alt="" onError={() => setCoverError(true)} />
+          <img src={cover} alt={section.title} onError={() => setCoverError(true)} />
         ) : (
           <div className="wk-card-cover-ph" aria-hidden="true">
             <span className="wk-card-cover-no">{section.no}</span>
           </div>
         )}
       </div>
-      <SectionWorks section={section} data={data} onOpen={onOpen} />
-    </div>
-  )
-}
 
-function SectionWorks({
-  section,
-  data,
-  onOpen,
-}: {
-  section: WorkSection
-  data: WorksData
-  onOpen: (item: WorkListItem) => void
-}) {
-  return (
-    <div className="wk-card-body">
-      {section.items && (
-        <ul className="wk-list">
-          {section.items.map((it, i) => (
-            <WorkLine key={i} item={it} onOpen={onOpen} />
+      <div className="wk-card-body">
+        <div className="wk-story-tags">
+          {section.tags.map((tag, i) => (
+            <span key={i} className="wk-badge">
+              {tag}
+            </span>
           ))}
-        </ul>
-      )}
-
-      {section.groups &&
-        section.groups.map((g, gi) => (
-          <div key={gi} className="wk-sub">
-            <div className="wk-sub-head">{g.heading}</div>
-            <ul className="wk-list">
-              {g.items.map((it, i) => (
-                <WorkLine key={i} item={{ name: it }} onOpen={onOpen} />
-              ))}
-            </ul>
-          </div>
-        ))}
-
-      {(section.awards || section.footer) && (
-        <div className="wk-foot">
-          {section.awards && (
-            <p className="wk-foot-line">
-              <span className="wk-foot-label">{data.awardsLabel}</span>
-              <span className="wk-foot-val accent">{section.awards.join('  ·  ')}</span>
-            </p>
-          )}
-          {section.footer && <p className="wk-foot-line">{section.footer}</p>}
         </div>
-      )}
-    </div>
+        <p className="wk-story-desc">{section.description}</p>
+        <button type="button" className="wk-story-more" onClick={() => onOpen(section)}>
+          Read details
+        </button>
+      </div>
+    </article>
   )
 }
 
 function WorkDetail({
-  item,
+  section,
   data,
   onClose,
 }: {
-  item: WorkListItem
+  section: WorkSection
   data: WorksData
   onClose: () => void
 }) {
   const [bannerError, setBannerError] = useState(false)
-  const doc = getWorkDoc(item.slug)
-  const title = (doc && doc.title) || item.name
-  const banner = doc && doc.banner
-  const link = (doc && doc.link) || item.link || null
-  const tags = (doc && doc.tags) || item.tags || null
-  const sub = doc ? [item.meta, doc.role].filter(Boolean).join('  ·  ') : item.meta || ''
+  const doc = getWorkDoc(section.slug)
+  const title = (doc && doc.title) || section.title
+  const banner = resolveAsset((doc && doc.banner) || section.coverImage)
+  const tags = (doc && doc.tags) || section.tags
+  const sub = doc ? [section.subtitle, doc.role].filter(Boolean).join(' | ') : section.subtitle
 
   return (
     <>
@@ -172,23 +123,10 @@ function WorkDetail({
 
           {doc && doc.body ? (
             <div className="wk-md">
-              <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                {doc.body}
-              </ReactMarkdown>
+              <ReactMarkdown remarkPlugins={[remarkGfm]}>{doc.body}</ReactMarkdown>
             </div>
           ) : (
-            <p className="wk-detail-desc">{item.desc || data.detailPlaceholder}</p>
-          )}
-
-          {link && (
-            <a
-              className="wk-detail-link"
-              href={link}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              {data.visitLabel} <span aria-hidden="true">↗</span>
-            </a>
+            <p className="wk-detail-desc">{section.description}</p>
           )}
         </article>
       </motion.div>
@@ -201,7 +139,7 @@ export default function Works({ innerRef }: { innerRef: Ref<HTMLElement> }) {
   const sections = data.sections
   const count = sections.length
 
-  const [active, setActive] = useState<WorkListItem | null>(null)
+  const [active, setActive] = useState<WorkSection | null>(null)
 
   const galleryRef = useRef<HTMLDivElement>(null)
   const trackRef = useRef<HTMLDivElement>(null)
@@ -252,7 +190,7 @@ export default function Works({ innerRef }: { innerRef: Ref<HTMLElement> }) {
 
           <motion.div className="wk-track" ref={trackRef} style={{ x }}>
             {sections.map((s) => (
-              <SectionCard key={s.id} section={s} data={data} onOpen={setActive} />
+              <SectionCard key={s.id} section={s} onOpen={setActive} />
             ))}
           </motion.div>
 
@@ -268,8 +206,8 @@ export default function Works({ innerRef }: { innerRef: Ref<HTMLElement> }) {
       <AnimatePresence>
         {active && (
           <WorkDetail
-            key={active.slug || active.name}
-            item={active}
+            key={active.id}
+            section={active}
             data={data}
             onClose={() => setActive(null)}
           />

@@ -945,6 +945,45 @@ canvas {
 /* 卡内清单区：超高时内部不滚动（避免与横移抢滚轮），靠字号/留白容纳 */
 .wk-card-body {
   flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.wk-story-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.wk-story-desc {
+  max-width: 60ch;
+  font-size: clamp(16.5px, 1.5vw, 20px);
+  line-height: 1.75;
+  color: rgba(244, 241, 234, 0.9);
+}
+
+.wk-story-more {
+  align-self: flex-start;
+  margin-top: 4px;
+  padding: 0 0 3px;
+  border: none;
+  border-bottom: 1px solid rgba(255, 217, 179, 0.45);
+  background: none;
+  font-family: inherit;
+  font-size: 13px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #ffd9b3;
+  cursor: pointer;
+  transition: opacity 0.2s ease, border-color 0.2s ease;
+}
+
+.wk-story-more:hover,
+.wk-story-more:focus-visible {
+  opacity: 0.82;
+  border-bottom-color: #ffd9b3;
+  outline: none;
 }
 
 
@@ -1596,11 +1635,11 @@ canvas {
   }
 }
 
-/* ---------- Site Footer (contact + attribution credit) ---------- */
+/* ---------- Site Footer (contact + subtle attribution credit at scroll end) ---------- */
 .site-footer {
   position: relative;
   z-index: 10;
-  padding: 40px 24px 52px;
+  padding: 44px 24px 36px;
   text-align: center;
   border-top: 1px solid var(--line);
   background: rgba(10, 14, 22, 0.72);
@@ -1609,7 +1648,7 @@ canvas {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
+  gap: 16px;
 }
 
 .site-footer-contact {
@@ -1617,30 +1656,43 @@ canvas {
   flex-wrap: wrap;
   justify-content: center;
   align-items: center;
-  gap: 8px;
-  font-size: 13px;
+  gap: 10px;
+  font-size: 14px;
   letter-spacing: 0.04em;
   color: var(--ink);
 }
 
-.site-footer-sep {
-  color: rgba(244, 241, 234, 0.35);
-}
-
-.site-footer-credit {
-  font-size: 12px;
-  letter-spacing: 0.04em;
-  color: var(--muted);
-}
-
-.site-footer a {
+.site-footer-contact a {
   color: var(--ink);
   text-decoration: none;
   border-bottom: 1px solid rgba(244, 241, 234, 0.35);
   transition: color 0.2s ease, border-color 0.2s ease;
 }
 
-.site-footer a:hover {
+.site-footer-contact a:hover {
   color: #ffd9b3;
   border-bottom-color: #ffd9b3;
+}
+
+.site-footer-sep {
+  color: rgba(244, 241, 234, 0.32);
+}
+
+.site-footer-credit {
+  margin-top: 4px;
+  font-size: 11px;
+  letter-spacing: 0.03em;
+  color: rgba(244, 241, 234, 0.45);
+}
+
+.site-footer-credit a {
+  color: inherit;
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+  transition: color 0.2s ease, border-color 0.2s ease;
+}
+
+.site-footer-credit a:hover {
+  color: rgba(244, 241, 234, 0.78);
+  border-bottom-color: rgba(244, 241, 234, 0.4);
 }
