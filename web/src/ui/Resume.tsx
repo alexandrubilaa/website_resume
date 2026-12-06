@@ -49,11 +49,12 @@ const RESUME: { title: string; entries: ResumeEntry[] } = {
       ],
     },
     {
-      period: 'Craft & Community',
+      period: 'Off the Clock',
       place: 'Specialty Coffee & Brewing',
-      role: 'Sensory & Extraction',
+      role: 'Pour-Overs, Cuppings & Dialing In',
       points: [
-        'Active specialty coffee enthusiast attending professional cupping sessions, sensory calibration, and barista brewing courses.',
+        'Mostly an excuse to geek out over grind size, water temperature, and why the same beans taste like blueberries one morning and dark chocolate the next.',
+        'Regular at local cupping sessions and brewing workshops around Bucharest, always chasing a cleaner cup.',
       ],
     },
   ],

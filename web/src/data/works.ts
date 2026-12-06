@@ -58,5 +58,17 @@ export const WORKS: WorksData = {
       coverPosition: '50% 38%',
       slug: 'sim-racing',
     },
+    {
+      id: 'specialty-coffee',
+      no: '04',
+      title: 'Specialty Coffee',
+      subtitle: 'Cuppings, Pour-Overs & Good Conversations',
+      tags: ['Cupping', 'Pour-Over', 'Brewing'],
+      description:
+        'What started as a simple caffeine habit quickly turned into a weekend ritual of visiting roasteries, lining up a dozen cupping bowls, and debating whether a washed Ethiopian really tastes like jasmine tea or just great coffee. Between brewing courses and home experiments, it is my favorite low-stakes way to stay curious away from a terminal.',
+      coverImage: '/works/covers/coffeecupping.jpg',
+      coverPosition: '50% 42%',
+      slug: 'specialty-coffee',
+    },
   ],
 }

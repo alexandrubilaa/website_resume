@@ -37,13 +37,14 @@ function Hero({
   // regardless of font size or viewport height, then smoothly blur/fade as the user scrolls down.
   const blur = useTransform(scrollY, [0, 260], ['blur(0px)', 'blur(16px)'])
   const opacity = useTransform(scrollY, [0, 240], [1, 0])
+  const visibility = useTransform(opacity, (v) => (v > 0.005 ? 'visible' : 'hidden'))
   const titleY = useTransform(scrollY, [0, 460], [0, -96])
   const bodyY = useTransform(scrollY, [0, 460], [0, -52])
   const titleSpacing = useTransform(scrollY, [0, 460], ['0.01em', '0.42em'])
 
   return (
     <section className="hero">
-      <motion.div className="about" lang="en" style={{ filter: blur, opacity }}>
+      <motion.div className="about" lang="en" style={{ filter: blur, opacity, visibility }}>
         <div className="about-intro">
           <motion.h1 className="about-title" style={{ y: titleY, letterSpacing: titleSpacing }}>
             {COPY.title}
@@ -80,8 +81,16 @@ export default function App() {
   const scrimOpacity = useTransform(scrollY, [0, 520], [0, 0.4])
   const cueOpacity = useTransform(scrollY, [0, 160], [1, 0])
   const vh = typeof window !== 'undefined' ? window.innerHeight : 800
-  const railOpacity = useTransform(scrollY, [vh * 0.5, vh * 1.1], [0, 1])
+  const railOpacity = useTransform([scrollY, worksProgress], ([sy, wp]: number[]) => {
+    const enter = Math.max(0, Math.min(1, (sy - vh * 0.5) / (vh * 0.6)))
+    const exit = 1 - Math.max(0, Math.min(1, wp * 2.2))
+    return enter * exit
+  })
+  const railVisibility = useTransform(railOpacity, (v) => (v > 0.005 ? 'visible' : 'hidden'))
   const heroChromeOpacity = useTransform(scrollY, [0, 280], [1, 0])
+  const heroChromeVisibility = useTransform(heroChromeOpacity, (v) =>
+    v > 0.005 ? 'visible' : 'hidden'
+  )
 
   return (
     <>
@@ -90,9 +99,15 @@ export default function App() {
       <div className="scene-bg">
         <Canvas
           shadows={{ type: THREE.PCFShadowMap }}
-          dpr={[1, 2]}
+          dpr={[1, 1.5]}
           camera={{ position: [0, 5, 19], fov: 39, near: 0.1, far: 500 }}
-          gl={{ antialias: false, stencil: false, depth: true, toneMapping: THREE.ACESFilmicToneMapping }}
+          gl={{
+            antialias: false,
+            stencil: false,
+            depth: true,
+            powerPreference: 'high-performance',
+            toneMapping: THREE.ACESFilmicToneMapping,
+          }}
         >
           <color attach="background" args={['#0a0e16']} />
           <Suspense fallback={null}>
@@ -104,9 +119,16 @@ export default function App() {
 
       <motion.div className="scrim" style={{ opacity: scrimOpacity }} aria-hidden="true" />
       <motion.div className="stage-fog" style={{ background: fogBg }} aria-hidden="true" />
-      <motion.div className="glass-rail" style={{ opacity: railOpacity }} aria-hidden="true" />
+      <motion.div
+        className="glass-rail"
+        style={{ opacity: railOpacity, visibility: railVisibility }}
+        aria-hidden="true"
+      />
 
-      <motion.div className="hero-chrome" style={{ opacity: heroChromeOpacity }}>
+      <motion.div
+        className="hero-chrome"
+        style={{ opacity: heroChromeOpacity, visibility: heroChromeVisibility }}
+      >
         <div className="hero-frame" aria-hidden="true" />
         <span className="hero-mark tl" aria-hidden="true">+</span>
         <span className="hero-mark tr" aria-hidden="true">+</span>

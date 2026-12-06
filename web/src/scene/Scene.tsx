@@ -54,7 +54,8 @@ function Lights() {
         intensity={c.keyIntensity}
         color={c.keyColor}
         castShadow
-        shadow-mapSize={[2048, 2048]}
+        shadow-mapSize={[1024, 1024]}
+        shadow-radius={3}
         shadow-bias={-0.0004}
         shadow-normalBias={0.025}
       />
@@ -112,7 +113,7 @@ function Man2({
   // 克隆模型；收集眼睛对象、聚焦锚点对象、glb 自带相机、各锚点景深开关
   const { model, eyes, points, startPoint, glbCam, focusNode, dof } = useMemo(() => {
     const clone = scene.clone(true)
-    const maxAniso = Math.min(16, gl.capabilities.getMaxAnisotropy())
+    const maxAniso = Math.min(8, gl.capabilities.getMaxAnisotropy())
     const eyes: any[] = []
     const pmap: Record<string, any> = {}
     let startPoint: any = null
@@ -216,6 +217,7 @@ function Man2({
   useEffect(() => {
     if (!animations || animations.length === 0) return
     mixer.stopAllAction()
+    lastAppliedFrame.current = -1
     actions.current = animations.map((clip) => {
       const a = mixer.clipAction(clip)
       a.play()
@@ -234,12 +236,22 @@ function Man2({
   // window 级鼠标输入（smouse 为缓动后的值）
   const mouse = useRef({ x: 0, y: 0 })
   const smouse = useRef({ x: 0, y: 0 })
+  // 缓存布局几何信息（仅在 mount / resize / DOM 尺寸变化时重测，避免每帧 getBoundingClientRect 强制回流）
+  const layoutRef = useRef({
+    vw: typeof window !== 'undefined' ? window.innerWidth : 1280,
+    vh: typeof window !== 'undefined' ? window.innerHeight : 800,
+    tops: null as number[] | null,
+    galleryTop: null as number | null,
+    galleryRange: 0,
+  })
+
   useEffect(() => {
     const onMove = (e: MouseEvent) => {
-      mouse.current.x = (e.clientX / window.innerWidth) * 2 - 1
-      mouse.current.y = -((e.clientY / window.innerHeight) * 2 - 1)
+      const { vw, vh } = layoutRef.current
+      mouse.current.x = (e.clientX / vw) * 2 - 1
+      mouse.current.y = -((e.clientY / vh) * 2 - 1)
     }
-    window.addEventListener('mousemove', onMove)
+    window.addEventListener('mousemove', onMove, { passive: true })
     return () => window.removeEventListener('mousemove', onMove)
   }, [])
 
@@ -251,13 +263,45 @@ function Man2({
         window.innerWidth <= 640)
   )
 
-  // 履历锚点 DOM 元素（决定当前播放到第几段）
-  const anchorEls = useRef<any>(null)
-  // 作品区画廊 DOM 元素（决定作品入场 / 横移阶段的帧）
-  const galleryEl = useRef<any>(null)
+  useEffect(() => {
+    const measure = () => {
+      const vw = window.innerWidth || 1
+      const vh = window.innerHeight || 1
+      const sy = window.scrollY
+      isMobile.current =
+        window.matchMedia?.('(pointer: coarse)').matches === true || vw <= 640
+      const els = POINTS.map((n) => document.querySelector(`[data-point="${n}"]`))
+      const tops =
+        els.length === M && els.every(Boolean)
+          ? els.map((el) => (el as HTMLElement).getBoundingClientRect().top + sy)
+          : null
+      const gal = document.querySelector('.wk-gallery') as HTMLElement | null
+      const galleryTop = gal ? gal.getBoundingClientRect().top + sy : null
+      const galleryRange = gal ? Math.max(0, gal.offsetHeight - vh) : 0
+      layoutRef.current = { vw, vh, tops, galleryTop, galleryRange }
+    }
+
+    measure()
+    const rafId = requestAnimationFrame(measure)
+    window.addEventListener('resize', measure, { passive: true })
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null
+    if (ro) {
+      ro.observe(document.body)
+      const gal = document.querySelector('.wk-gallery')
+      if (gal) ro.observe(gal)
+    }
+    document.fonts?.ready.then(measure).catch(() => {})
+
+    return () => {
+      cancelAnimationFrame(rafId)
+      window.removeEventListener('resize', measure)
+      ro?.disconnect()
+    }
+  }, [])
 
   // 复用对象，避免每帧分配
   const frameSmooth = useRef(0)
+  const lastAppliedFrame = useRef(-1)
   const posA = useRef(new THREE.Vector3())
   const posB = useRef(new THREE.Vector3())
 
@@ -273,15 +317,14 @@ function Man2({
   const paraEuler = useRef(new THREE.Euler(0, 0, 0, 'YXZ'))
   const paraQuat = useRef(new THREE.Quaternion())
 
-  useFrame((_, dt) => {
+  useFrame((_, rawDt) => {
+    const dt = Math.min(rawDt, 0.05)
     const a = 1 - Math.pow(cam.damping, dt)
+    const { vw, vh, tops, galleryTop, galleryRange } = layoutRef.current
+    const scrollY = window.scrollY
 
-    // 1) 由履历锚点（文档坐标）算连续索引 s：
+    // 1) 由缓存的履历锚点（文档坐标）算连续索引 s：
     //    顶部 s≈-1，首个节点居中 s=0，依次递增至末节点 s=M-1
-    if (!anchorEls.current) {
-      anchorEls.current = POINTS.map((n) => document.querySelector(`[data-point="${n}"]`))
-    }
-    const els = anchorEls.current
     // 节点停顿：对每段滚动做停顿重映射——靠近某节点的一段滚动里 s 保持不变（停顿），
     // 段中部快速过渡到下一节点。只改"滚动→s"的节奏，glb 动画仍是 s 的线性函数。
     const d = THREE.MathUtils.clamp(cam.dwell, 0, 0.49)
@@ -292,14 +335,13 @@ function Man2({
       return THREE.MathUtils.smoothstep((t - d) / (1 - 2 * d), 0, 1)
     }
     let sTarget = THREE.MathUtils.clamp(frameSmooth.current / FRAMES_PER_NODE - 1, -1, M - 1)
-    if (els && els.length === M && els.every(Boolean)) {
+    if (tops && tops.length === M) {
       // 参考线在视口 NODE_LINE 高度；锚点用条目顶部（文字位置，不含底部大 padding）
-      const refLine = window.scrollY + window.innerHeight * NODE_LINE
-      const tops = els.map((el: any) => el.getBoundingClientRect().top + window.scrollY)
+      const refLine = scrollY + vh * NODE_LINE
       if (refLine <= tops[0]) {
         // 顶部 → 首节点的渐入段：scrollY=0 时 s=-1（第 0 帧），首节点到达参考线时 s=0
-        const heroScroll = Math.max(1, tops[0] - window.innerHeight * NODE_LINE)
-        sTarget = -1 + dwell(THREE.MathUtils.clamp(window.scrollY / heroScroll, 0, 1))
+        const heroScroll = Math.max(1, tops[0] - vh * NODE_LINE)
+        sTarget = -1 + dwell(THREE.MathUtils.clamp(scrollY / heroScroll, 0, 1))
       } else if (refLine >= tops[M - 1]) {
         sTarget = M - 1
       } else {
@@ -317,24 +359,21 @@ function Man2({
     //    履历区 0–RESUME_FRAMES（节点 i→(i+1)·50）；作品区 = 入场（屏幕滑入）+ 首板块横移，直到末帧
     let frameTarget = THREE.MathUtils.clamp((sTarget + 1) * FRAMES_PER_NODE, 0, RESUME_FRAMES)
     let inWorks = false
-    if (!galleryEl.current) galleryEl.current = document.querySelector('.wk-gallery')
-    if (galleryEl.current) {
-      const ih = window.innerHeight
-      const rectTop = galleryEl.current.getBoundingClientRect().top
-      const range = Math.max(0, galleryEl.current.offsetHeight - ih)
-      if (rectTop < ih) {
+    if (galleryTop !== null) {
+      const rectTop = galleryTop - scrollY
+      if (rectTop < vh) {
         inWorks = true
         // 入场段结束帧（作品屏幕完全覆盖时）：履历末尾 + 入场帧数，钳到总帧
         const entranceEnd = Math.min(RESUME_FRAMES + WORKS_ENTRANCE, totalFrames)
         if (rectTop > 0) {
-          // 作品屏幕从底部(rectTop=ih)滑到完全覆盖(rectTop=0)：入场帧段
-          const pA = THREE.MathUtils.clamp(1 - rectTop / ih, 0, 1)
+          // 作品屏幕从底部(rectTop=vh)滑到完全覆盖(rectTop=0)：入场帧段
+          const pA = THREE.MathUtils.clamp(1 - rectTop / vh, 0, 1)
           frameTarget = RESUME_FRAMES + (entranceEnd - RESUME_FRAMES) * pA
         } else {
           // 已钉住，首板块水平移入（前一整屏 100vw 横移）：入场结束 → 末帧，之后定格末帧
-          // 竖滚与横移 1:1（px）；横移 100vw = innerWidth px
-          const scrolled = THREE.MathUtils.clamp(-rectTop, 0, range)
-          const pB = THREE.MathUtils.clamp(scrolled / window.innerWidth, 0, 1)
+          // 竖滚与横移 1:1（px）；横移 100vw = vw px
+          const scrolled = THREE.MathUtils.clamp(-rectTop, 0, galleryRange)
+          const pB = THREE.MathUtils.clamp(scrolled / vw, 0, 1)
           frameTarget = entranceEnd + (totalFrames - entranceEnd) * pB
         }
       }
@@ -344,9 +383,9 @@ function Man2({
     const aEff = THREE.MathUtils.lerp(a, 1, smoothOff)
     frameSmooth.current += (frameTarget - frameSmooth.current) * aEff
     const frame = frameSmooth.current
-    // 所有 clip 共享时间轴：time = frame/FPS，各自钳到自身时长
-    // （较短的 clip 播完后保持末帧，相机 clip CameraAction 走满 totalFrames）
-    if (actions.current.length) {
+    // 所有 clip 共享时间轴：仅当帧发生变化时更新 mixer，减少静止帧开销
+    if (actions.current.length && Math.abs(frame - lastAppliedFrame.current) > 1e-4) {
+      lastAppliedFrame.current = frame
       const t = frame / FPS
       for (const { action: act, duration } of actions.current) {
         act.time = Math.min(t, duration)
@@ -530,14 +569,14 @@ function Post2({
   })
 
   return (
-    <EffectComposer multisampling={4} stencilBuffer={false} depthBuffer>
+    <EffectComposer multisampling={0} stencilBuffer={false} depthBuffer>
       {(post.dof ? (
         <DepthOfField
           ref={dofRef}
           target={[0, 1.3, 0]}
           worldFocusRange={post.focusRange}
           bokehScale={post.focusBokeh}
-          height={720}
+          height={480}
         />
       ) : null) as any}
       <Bloom

@@ -55,6 +55,7 @@ canvas {
   inset: 0;
   z-index: 1;
   pointer-events: none;
+  will-change: opacity;
   /* 仅右侧（时间轴所在）压暗，向左平滑渐隐。
      配合 framer 上限 0.4：时间轴左缘 alpha≈0.75(→0.3)、右侧 1.0(→0.4) */
   background: linear-gradient(
@@ -875,6 +876,7 @@ canvas {
   background: rgba(13, 17, 25, 0.66);
   color: var(--ink);
   text-align: left;
+  contain: layout style paint;
 }
 .wk-card:last-child {
   border-right: 1px solid var(--line);
