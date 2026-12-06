@@ -54,10 +54,15 @@ function Lights() {
         intensity={c.keyIntensity}
         color={c.keyColor}
         castShadow
-        shadow-mapSize={[1024, 1024]}
-        shadow-radius={3}
-        shadow-bias={-0.0004}
-        shadow-normalBias={0.025}
+        shadow-mapSize={[2048, 2048]}
+        shadow-camera-near={2}
+        shadow-camera-far={20}
+        shadow-camera-left={-4}
+        shadow-camera-right={4}
+        shadow-camera-top={4.5}
+        shadow-camera-bottom={-2.5}
+        shadow-bias={-0.0003}
+        shadow-normalBias={0.02}
       />
       <directionalLight position={c.frontFillPos} intensity={c.frontFillIntensity} color={c.frontFillColor} />
       <directionalLight position={c.fillPos} intensity={c.fillIntensity} color={c.fillColor} />
@@ -113,7 +118,7 @@ function Man2({
   // 克隆模型；收集眼睛对象、聚焦锚点对象、glb 自带相机、各锚点景深开关
   const { model, eyes, points, startPoint, glbCam, focusNode, dof } = useMemo(() => {
     const clone = scene.clone(true)
-    const maxAniso = Math.min(8, gl.capabilities.getMaxAnisotropy())
+    const maxAniso = Math.min(16, gl.capabilities.getMaxAnisotropy())
     const eyes: any[] = []
     const pmap: Record<string, any> = {}
     let startPoint: any = null
@@ -130,6 +135,8 @@ function Man2({
           for (const tex of [m.map, m.normalMap, m.roughnessMap, m.metalnessMap]) {
             if (tex) {
               tex.anisotropy = maxAniso
+              tex.minFilter = THREE.LinearMipmapLinearFilter
+              tex.magFilter = THREE.LinearFilter
               tex.needsUpdate = true
             }
           }
@@ -217,7 +224,6 @@ function Man2({
   useEffect(() => {
     if (!animations || animations.length === 0) return
     mixer.stopAllAction()
-    lastAppliedFrame.current = -1
     actions.current = animations.map((clip) => {
       const a = mixer.clipAction(clip)
       a.play()
@@ -301,7 +307,6 @@ function Man2({
 
   // 复用对象，避免每帧分配
   const frameSmooth = useRef(0)
-  const lastAppliedFrame = useRef(-1)
   const posA = useRef(new THREE.Vector3())
   const posB = useRef(new THREE.Vector3())
 
@@ -383,9 +388,8 @@ function Man2({
     const aEff = THREE.MathUtils.lerp(a, 1, smoothOff)
     frameSmooth.current += (frameTarget - frameSmooth.current) * aEff
     const frame = frameSmooth.current
-    // 所有 clip 共享时间轴：仅当帧发生变化时更新 mixer，减少静止帧开销
-    if (actions.current.length && Math.abs(frame - lastAppliedFrame.current) > 1e-4) {
-      lastAppliedFrame.current = frame
+    // 所有 clip 共享时间轴：time = frame/FPS，各自钳到自身时长
+    if (actions.current.length) {
       const t = frame / FPS
       for (const { action: act, duration } of actions.current) {
         act.time = Math.min(t, duration)
@@ -569,14 +573,14 @@ function Post2({
   })
 
   return (
-    <EffectComposer multisampling={0} stencilBuffer={false} depthBuffer>
+    <EffectComposer multisampling={4} stencilBuffer={false} depthBuffer>
       {(post.dof ? (
         <DepthOfField
           ref={dofRef}
           target={[0, 1.3, 0]}
           worldFocusRange={post.focusRange}
           bokehScale={post.focusBokeh}
-          height={480}
+          height={720}
         />
       ) : null) as any}
       <Bloom
