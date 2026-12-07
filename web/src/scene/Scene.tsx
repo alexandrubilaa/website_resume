@@ -1,13 +1,19 @@
 import { Suspense, useMemo, useRef, useEffect, type MutableRefObject } from 'react'
 import { useThree, useFrame } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
-import { EffectComposer, Bloom, DepthOfField, SMAA } from '@react-three/postprocessing'
+import { EffectComposer, Bloom, DepthOfField, SMAA, ToneMapping } from '@react-three/postprocessing'
+import { SMAAPreset, ToneMappingMode } from 'postprocessing'
 import * as THREE from 'three'
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js'
 import Env from './Env'
 import { FOCUS_POINTS, FRAMES_PER_NODE } from '../data/focusPoints'
 
 const DRACO_PATH = `${import.meta.env.BASE_URL}draco/`
-useGLTF.preload(`${import.meta.env.BASE_URL}models/me.glb`, DRACO_PATH)
+const LOD1_MODEL_URL = `${import.meta.env.BASE_URL}models/me.glb`
+const LOD0_MODEL_URL = `${import.meta.env.BASE_URL}models/me-lod0.glb`
+
+useGLTF.preload(LOD1_MODEL_URL, DRACO_PATH)
 
 // 聚焦锚点（glb 内 focus-* 空对象），顺序对应履历节点；名单是唯一真源，见 data/focusPoints.ts
 const POINTS = FOCUS_POINTS as readonly string[]
@@ -17,37 +23,186 @@ const WORKS_ENTRANCE = 50 // 作品区"入场"（画廊屏幕从底部滑入覆�
 const FPS = 24 // 所有 clip @24fps 共享时间轴；相机动画总帧数运行时从 CameraAction clip 读（见 totalFrames）
 const NODE_LINE = 0.3 // 节点"终点"参考线：条目顶部到达视口该高度(从上 30%)时锁定为该节点
 
-// 所有光源（HDRI 环境 + 半球 + 主/补方向光）
-function Lights() {
-  const c = {
-    envIntensity: 0.72,
-    ambientIntensity: 0.45,
-    hemiIntensity: 1.05,
-    hemiSky: '#ffffff',
-    hemiGround: '#555555',
-    keyIntensity: 2.1,
-    keyColor: '#fff1e6',
-    keyPos: [5, 8, 5] as [number, number, number],
-    frontFillIntensity: 0.9,
-    frontFillColor: '#ffffff',
-    frontFillPos: [0, 1.5, 3] as [number, number, number],
-    fillIntensity: 1.8,
-    fillColor: '#cfe0ff',
-    fillPos: [-5, 4, -4] as [number, number, number],
+// Distance hysteresis thresholds (world units) for LOD1 (38k) <-> LOD0 (140k + 29x29 HD stickers)
+// Hero ≈ 9.3m, Close-up Stickers ≈ 2.23m, Works ≈ 9.5m
+const LOD0_ENTER_DIST = 5.6
+const LOD0_EXIT_DIST = 6.4
+
+function configureTexture(tex: THREE.Texture | null | undefined, maxAniso: number) {
+  if (!tex) return
+  tex.anisotropy = maxAniso
+  tex.minFilter = THREE.LinearMipmapLinearFilter
+  tex.magFilter = THREE.LinearFilter
+  tex.generateMipmaps = true
+  tex.needsUpdate = true
+}
+
+function upgradeMeshMaterial(mesh: THREE.Mesh, maxAniso: number, isLod0: boolean) {
+  const isSticker = /^sticker/i.test(mesh.name)
+  mesh.castShadow = !isSticker
+  mesh.receiveShadow = true
+
+  const upgradeOne = (src: THREE.Material | null | undefined): THREE.Material => {
+    if (!src) return src as unknown as THREE.Material
+    const std = src as THREE.MeshStandardMaterial
+    for (const tex of [std.map, std.normalMap, std.roughnessMap, std.metalnessMap]) {
+      configureTexture(tex, maxAniso)
+    }
+
+    if (isSticker) {
+      // Glossy laminated vinyl 3D sticker material + depthWrite=true (via alphaTest) so
+      // DepthOfField locks focus onto the sticker cleanly instead of blurring it.
+      const mat = new THREE.MeshPhysicalMaterial({
+        name: std.name,
+        map: std.map ?? null,
+        color: new THREE.Color('#ffffff'),
+        roughness: 0.22,
+        metalness: 0.04,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.07,
+        ior: 1.52,
+        reflectivity: 0.92,
+        specularIntensity: 1.25,
+        envMapIntensity: 1.5,
+        transparent: true,
+        alphaTest: 0.12,
+        depthWrite: true,
+        side: THREE.DoubleSide,
+        polygonOffset: true,
+        polygonOffsetFactor: -1.5,
+        polygonOffsetUnits: -1.5,
+      })
+      std.dispose()
+      return mat
+    }
+
+    // Bust physical material: R channel of roughnessMap encodes per-region clearcoat
+    // (wet eyes=1.0, silky hair=0.38, satin skin=0.30, matte black cotton shirt=0.0).
+    const mat = new THREE.MeshPhysicalMaterial({
+      name: std.name,
+      map: std.map ?? null,
+      normalMap: std.normalMap ?? null,
+      normalScale: new THREE.Vector2(isLod0 ? 0.44 : 0.38, isLod0 ? 0.44 : 0.38),
+      roughnessMap: std.roughnessMap ?? null,
+      metalnessMap: std.metalnessMap ?? null,
+      clearcoatMap: std.roughnessMap ?? null,
+      roughness: 1.0,
+      metalness: 1.0,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.13,
+      ior: 1.48,
+      specularIntensity: 1.1,
+      specularColor: new THREE.Color('#fff7ee'),
+      sheen: 0.3,
+      sheenRoughness: 0.56,
+      sheenColor: new THREE.Color('#ffe4cf'),
+      envMapIntensity: 1.28,
+      side: THREE.DoubleSide,
+    })
+    std.dispose()
+    return mat
   }
+
+  if (Array.isArray(mesh.material)) {
+    mesh.material = mesh.material.map(upgradeOne)
+  } else if (mesh.material) {
+    mesh.material = upgradeOne(mesh.material)
+  }
+}
+
+// Clean procedural studio gradient dome with subtle backlight halo and dithering (zero banding or pixelation).
+function StudioBackdrop() {
+  const uniforms = useMemo(
+    () => ({
+      uTop: { value: new THREE.Color('#0f1624') },
+      uMid: { value: new THREE.Color('#1f2f44') },
+      uBottom: { value: new THREE.Color('#2c3342') },
+      uGlow: { value: new THREE.Color('#3b516b') },
+    }),
+    []
+  )
+
+  return (
+    <mesh scale={120} renderOrder={-1}>
+      <sphereGeometry args={[1, 48, 32]} />
+      <shaderMaterial
+        side={THREE.BackSide}
+        depthWrite={false}
+        toneMapped={false}
+        uniforms={uniforms}
+        vertexShader={/* glsl */ `
+          varying vec3 vDir;
+          void main() {
+            vDir = normalize(position);
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `}
+        fragmentShader={/* glsl */ `
+          uniform vec3 uTop;
+          uniform vec3 uMid;
+          uniform vec3 uBottom;
+          uniform vec3 uGlow;
+          varying vec3 vDir;
+
+          float hash12(vec2 p) {
+            vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+            p3 += dot(p3, p3.yzx + 33.33);
+            return fract((p3.x + p3.y) * p3.z);
+          }
+
+          void main() {
+            vec3 d = normalize(vDir);
+            // Smooth vertical studio sweep stretched for the narrow ~23° telephoto FOV
+            float y = clamp(d.y * 1.45 + 0.45, 0.0, 1.0);
+            vec3 col = mix(uBottom, uMid, smoothstep(0.0, 0.52, y));
+            col = mix(col, uTop, smoothstep(0.45, 1.0, y));
+
+            // Soft studio backdrop halo behind the character (-Z) so dark hair & shirt pop cleanly
+            vec3 haloDir = normalize(vec3(0.0, 0.06, -1.0));
+            float halo = pow(max(dot(d, haloDir), 0.0), 6.0);
+            col = mix(col, uGlow, halo * 0.58);
+
+            // Subtle triangular dither to eliminate 8-bit gradient banding
+            float dither = (hash12(gl_FragCoord.xy) - 0.5) / 255.0;
+            gl_FragColor = vec4(col + dither, 1.0);
+          }
+        `}
+      />
+    </mesh>
+  )
+}
+
+// Sculpted studio 3-point + rim + interactive cursor specular glint lighting.
+function Lights({ glintPosRef }: { glintPosRef: MutableRefObject<THREE.Vector3> }) {
+  const c = {
+    envIntensity: 1.15,
+    hemiIntensity: 0.52,
+    hemiSky: '#dceaff',
+    hemiGround: '#1d2433',
+    keyIntensity: 2.45,
+    keyColor: '#fff1e0',
+    keyPos: [4.5, 7.2, 5.4] as [number, number, number],
+    rimIntensity: 2.35,
+    rimColor: '#8ec5ff',
+    rimPos: [-5.5, 4.6, -4.4] as [number, number, number],
+    kickerIntensity: 1.15,
+    kickerColor: '#ffcaa0',
+    kickerPos: [4.8, 2.8, -4.0] as [number, number, number],
+    fillIntensity: 0.48,
+    fillColor: '#d8e8ff',
+    fillPos: [-3.6, 1.8, 4.6] as [number, number, number],
+  }
+
+  const glintRef = useRef<THREE.PointLight>(null)
+  useFrame(() => {
+    if (glintRef.current) {
+      glintRef.current.position.copy(glintPosRef.current)
+    }
+  })
 
   return (
     <>
-      <Env
-        intensity={c.envIntensity}
-        rotationX={0}
-        rotationY={0}
-        rotationZ={0}
-        asBackground={true}
-        bgIntensity={0.85}
-        bgBlur={0.035}
-      />
-      <ambientLight intensity={c.ambientIntensity} />
+      <Env intensity={c.envIntensity} />
       <hemisphereLight args={[c.hemiSky, c.hemiGround, c.hemiIntensity]} />
       <directionalLight
         position={c.keyPos}
@@ -56,31 +211,43 @@ function Lights() {
         castShadow
         shadow-mapSize={[2048, 2048]}
         shadow-camera-near={2}
-        shadow-camera-far={20}
-        shadow-camera-left={-4}
-        shadow-camera-right={4}
-        shadow-camera-top={4.5}
-        shadow-camera-bottom={-2.5}
-        shadow-bias={-0.0003}
-        shadow-normalBias={0.02}
+        shadow-camera-far={18}
+        shadow-camera-left={-3.2}
+        shadow-camera-right={3.2}
+        shadow-camera-top={3.8}
+        shadow-camera-bottom={-2.6}
+        shadow-bias={-0.00025}
+        shadow-normalBias={0.018}
       />
-      <directionalLight position={c.frontFillPos} intensity={c.frontFillIntensity} color={c.frontFillColor} />
+      <directionalLight position={c.rimPos} intensity={c.rimIntensity} color={c.rimColor} />
+      <directionalLight position={c.kickerPos} intensity={c.kickerIntensity} color={c.kickerColor} />
       <directionalLight position={c.fillPos} intensity={c.fillIntensity} color={c.fillColor} />
+      <pointLight
+        ref={glintRef}
+        position={[0.6, 1.8, 3.2]}
+        intensity={0.85}
+        distance={9}
+        decay={2}
+        color="#fff6eb"
+      />
     </>
   )
 }
 
-// me.glb：模型 + glb 自带相机动画（滚动分 5 段擦除）+ 自动对焦 + 眼睛跟随
+// me.glb (LOD1 fast-boot) + async me-lod0.glb (LOD0 140k + 29x29 HD stickers + 2K PBR maps)
+// Distance-switched LOD with hysteresis, scroll-driven CameraAction, auto-focus DoF, and cursor glint.
 function Man2({
   focusRef,
   frameRef,
   dofBokehRef,
   dofRangeRef,
+  glintPosRef,
 }: {
   focusRef: MutableRefObject<THREE.Vector3>
   frameRef: MutableRefObject<number>
   dofBokehRef: MutableRefObject<number>
   dofRangeRef: MutableRefObject<number>
+  glintPosRef: MutableRefObject<THREE.Vector3>
 }) {
   const posX = 0
   const posY = 0.4
@@ -113,41 +280,45 @@ function Man2({
 
   const get = useThree((s) => s.get)
   const gl = useThree((s) => s.gl)
-  const { scene, animations } = useGLTF(`${import.meta.env.BASE_URL}models/me.glb`, DRACO_PATH)
+  const { scene, animations } = useGLTF(LOD1_MODEL_URL, DRACO_PATH)
 
-  // 克隆模型；收集眼睛对象、聚焦锚点对象、glb 自带相机、各锚点景深开关
-  const { model, eyes, points, startPoint, glbCam, focusNode, dof } = useMemo(() => {
+  // Clone base LOD1 scene, upgrade all materials to shiny MeshPhysicalMaterial, collect rig nodes
+  const {
+    model,
+    faceNode,
+    lod1Meshes,
+    lod1FaceMat,
+    lod1StickerMats,
+    eyes,
+    points,
+    startPoint,
+    glbCam,
+    focusNode,
+    dof,
+  } = useMemo(() => {
     const clone = scene.clone(true)
     const maxAniso = Math.min(16, gl.capabilities.getMaxAnisotropy())
     const eyes: any[] = []
     const pmap: Record<string, any> = {}
+    const lod1Meshes: THREE.Mesh[] = []
+    const lod1StickerMats: Record<string, THREE.MeshPhysicalMaterial> = {}
+    let lod1FaceMat: THREE.MeshPhysicalMaterial | null = null
+    let faceNode: THREE.Object3D | null = null
     let startPoint: any = null
     let glbCam: any = null
     let focusNode: any = null
+
     clone.traverse((o: any) => {
+      if (o.name === 'face') faceNode = o
       if (o.isMesh) {
-        const isSticker = o.name.startsWith('sticker')
-        o.castShadow = !isSticker
-        o.receiveShadow = true
-        const mats = Array.isArray(o.material) ? o.material : [o.material]
-        mats.forEach((m: any) => {
-          if (!m) return
-          for (const tex of [m.map, m.normalMap, m.roughnessMap, m.metalnessMap]) {
-            if (tex) {
-              tex.anisotropy = maxAniso
-              tex.minFilter = THREE.LinearMipmapLinearFilter
-              tex.magFilter = THREE.LinearFilter
-              tex.needsUpdate = true
-            }
-          }
-          if (isSticker) {
-            m.polygonOffset = true
-            m.polygonOffsetFactor = -2
-            m.polygonOffsetUnits = -2
-            m.depthWrite = false
-            m.needsUpdate = true
-          }
-        })
+        upgradeMeshMaterial(o as THREE.Mesh, maxAniso, false)
+        lod1Meshes.push(o as THREE.Mesh)
+        const mat = Array.isArray(o.material) ? o.material[0] : o.material
+        if (/^sticker\d+$/i.test(o.name)) {
+          lod1StickerMats[o.name.toLowerCase()] = mat as THREE.MeshPhysicalMaterial
+        } else if (!/eye/i.test(o.name)) {
+          lod1FaceMat = mat as THREE.MeshPhysicalMaterial
+        }
       }
       if (o.isCamera) glbCam = o
       // 首页锚点：兼容旧名 focus-start 与 intro3d 统一命名 focus-0
@@ -155,7 +326,6 @@ function Man2({
       if (o.name === 'focus-works') focusNode = o
       if (POINTS.includes(o.name)) pmap[o.name] = o
       if (/eye/i.test(o.name)) {
-        // 平滑着色：重算平滑顶点法线 + 关闭 flatShading
         if (o.isMesh) {
           o.geometry.computeVertexNormals()
           const mats = Array.isArray(o.material) ? o.material : [o.material]
@@ -167,31 +337,31 @@ function Man2({
         eyes.push({ obj: o, base: o.quaternion.clone(), x: o.position.x })
       }
     })
-    // 按本地 x 定左右：最左眼 sx=-1、最右眼 sx=+1，用于斗鸡眼内转方向
+
     if (eyes.length > 1) {
       const xs = eyes.map((e) => e.x)
-      const min = Math.min(...xs)
-      const max = Math.max(...xs)
-      const mid = (min + max) / 2
+      const mid = (Math.min(...xs) + Math.max(...xs)) / 2
       eyes.forEach((e) => {
         e.sx = e.x < mid ? -1 : 1
       })
     } else {
       eyes.forEach((e) => (e.sx = 0))
     }
+
     const pts = POINTS.map((n) => pmap[n] || null)
-    // 作品区锚点：优先 focus-works（旧 glb）；缺省（intro3d 统一命名不导）则复用末时间轴节点 focus-M。
     const works = focusNode || pts[pts.length - 1] || null
-    // 首页锚点：focus-start / focus-0；都没有则回退首个时间轴节点。
     const start = startPoint || pts[0] || null
-    // 逐锚点景深参数（intro3d 导出写入 userData/extras）：dofBokeh 虚化强度、dofFocusRange 清晰范围、
-    // dofEnabled 开关（关→有效 bokeh 记 0）。has=false（老 glb 无这些字段）→ Post2 走原全局帧混合，行为不变。
     const ud = (o: any): any => o?.userData ?? {}
     const hasDofParams = [...pts, start, works].some((o) => ud(o).dofBokeh !== undefined)
     const effBokeh = (o: any): number => (ud(o).dofEnabled === false ? 0 : (ud(o).dofBokeh ?? 0))
     const effRange = (o: any): number => ud(o).dofFocusRange ?? 0
+
     return {
       model: clone,
+      faceNode: faceNode as THREE.Object3D | null,
+      lod1Meshes,
+      lod1FaceMat: lod1FaceMat as THREE.MeshPhysicalMaterial | null,
+      lod1StickerMats,
       eyes,
       points: pts,
       startPoint: start,
@@ -209,16 +379,118 @@ function Man2({
     }
   }, [scene, gl])
 
+  // Async background streaming of LOD0 (140k bilateral-smoothed bust + 29x29 curved HD stickers + 2K PBR maps).
+  // Attached under the animated `faceNode` so faceAction rotation drives both LOD tiers in lockstep.
+  const lod0GroupRef = useRef<THREE.Group | null>(null)
+  const lod0ActiveRef = useRef(false)
+
+  useEffect(() => {
+    if (!faceNode) return
+    let cancelled = false
+
+    const loader = new GLTFLoader()
+    const draco = new DRACOLoader()
+    draco.setDecoderPath(DRACO_PATH)
+    loader.setDRACOLoader(draco)
+
+    loader.load(
+      LOD0_MODEL_URL,
+      (gltf) => {
+        if (cancelled) {
+          draco.dispose()
+          return
+        }
+        const maxAniso = Math.min(16, gl.capabilities.getMaxAnisotropy())
+        const hdGroup = new THREE.Group()
+        hdGroup.name = 'lod0_hd_root'
+        hdGroup.visible = false
+
+        const hdRoot = gltf.scene
+        let hdFaceMat: THREE.MeshPhysicalMaterial | null = null
+        const hdStickerMats: Record<string, THREE.MeshPhysicalMaterial> = {}
+
+        hdRoot.traverse((o: any) => {
+          if (!o.isMesh) return
+          upgradeMeshMaterial(o as THREE.Mesh, maxAniso, true)
+          const mat = (Array.isArray(o.material) ? o.material[0] : o.material) as THREE.MeshPhysicalMaterial
+
+          // Pre-upload every HD texture to GPU so switching LOD0 <-> LOD1 has zero frame stutter
+          for (const tex of [mat.map, mat.normalMap, mat.roughnessMap, mat.metalnessMap, mat.clearcoatMap]) {
+            if (tex) gl.initTexture(tex)
+          }
+
+          const stMatch = /^sticker(\d+)/i.exec(o.name)
+          if (stMatch) {
+            hdStickerMats[`sticker${stMatch[1]}`] = mat
+          } else {
+            hdFaceMat = mat
+          }
+        })
+
+        // Immediately upgrade LOD1's textures to the crisp 2K face maps & 576px HD stickers so
+        // even wide Hero/Works views (rendered with lightweight 38k LOD1 geometry) are razor-sharp.
+        if (lod1FaceMat && hdFaceMat) {
+          const fm = hdFaceMat as THREE.MeshPhysicalMaterial
+          lod1FaceMat.map = fm.map
+          lod1FaceMat.normalMap = fm.normalMap
+          lod1FaceMat.roughnessMap = fm.roughnessMap
+          lod1FaceMat.metalnessMap = fm.metalnessMap
+          lod1FaceMat.clearcoatMap = fm.clearcoatMap
+          lod1FaceMat.needsUpdate = true
+        }
+        for (const key of Object.keys(lod1StickerMats)) {
+          const dst = lod1StickerMats[key]
+          const src = hdStickerMats[key]
+          if (dst && src && src.map) {
+            dst.map = src.map
+            dst.needsUpdate = true
+          }
+        }
+
+        hdGroup.add(hdRoot)
+        // Attach as sibling of faceNode so hiding LOD1's `face` Mesh never hides LOD0 children.
+        // Transform is synced to faceNode every frame in useFrame.
+        const mountParent = faceNode.parent ?? model
+        hdGroup.position.copy(faceNode.position)
+        hdGroup.quaternion.copy(faceNode.quaternion)
+        hdGroup.scale.copy(faceNode.scale)
+        mountParent.add(hdGroup)
+        lod0GroupRef.current = hdGroup
+        lod0ActiveRef.current = false
+        draco.dispose()
+      },
+      undefined,
+      () => {
+        draco.dispose()
+      }
+    )
+
+    return () => {
+      cancelled = true
+      if (lod0GroupRef.current) {
+        lod0GroupRef.current.parent?.remove(lod0GroupRef.current)
+        lod0GroupRef.current.traverse((o: any) => {
+          if (o.isMesh) {
+            o.geometry?.dispose?.()
+            const mats = Array.isArray(o.material) ? o.material : [o.material]
+            mats.forEach((m: any) => m?.dispose?.())
+          }
+        })
+        lod0GroupRef.current = null
+      }
+      draco.dispose()
+    }
+  }, [model, faceNode, gl, lod1FaceMat, lod1StickerMats])
+
   // 相机动画总帧数：从 CameraAction clip 读（回退到最长 clip / 默认履历+入场+横移），不写死。
-  // 作品区帧段 = [RESUME_FRAMES, totalFrames]，长度随 glb 而定（当前 me.glb 为 100 帧）。
   const totalFrames = useMemo(() => {
     const clips: any[] = animations || []
-    const cam = clips.find((c: any) => c.name === 'CameraAction')
-    const clip = cam || (clips.length ? clips.reduce((a, b) => (b.duration > a.duration ? b : a)) : null)
+    const camClip = clips.find((c: any) => c.name === 'CameraAction')
+    const clip = camClip || (clips.length ? clips.reduce((a, b) => (b.duration > a.duration ? b : a)) : null)
     return clip ? Math.round(clip.duration * FPS) : RESUME_FRAMES + 2 * WORKS_ENTRANCE
   }, [animations])
 
-  // 动画混合器：把全部 clip（manAction + CameraAction）都挂上，逐帧设 time + update(0) 擦除
+  // 动画混合器：把全部 clip（faceAction + CameraAction）都挂上，逐帧设 time + update(0) 擦除
   const mixer = useMemo(() => new THREE.AnimationMixer(model), [model])
   const actions = useRef<any[]>([])
   useEffect(() => {
@@ -236,13 +508,9 @@ function Man2({
     }
   }, [mixer, animations])
 
-  // 不切换激活相机（避免后处理 CoC 缓存旧相机 near/far 导致整体糊）。
-  // 改为每帧把 glb 相机的世界变换 + fov 拷到默认相机上。
-
   // window 级鼠标输入（smouse 为缓动后的值）
   const mouse = useRef({ x: 0, y: 0 })
   const smouse = useRef({ x: 0, y: 0 })
-  // 缓存布局几何信息（仅在 mount / resize / DOM 尺寸变化时重测，避免每帧 getBoundingClientRect 强制回流）
   const layoutRef = useRef({
     vw: typeof window !== 'undefined' ? window.innerWidth : 1280,
     vh: typeof window !== 'undefined' ? window.innerHeight : 800,
@@ -261,12 +529,9 @@ function Man2({
     return () => window.removeEventListener('mousemove', onMove)
   }, [])
 
-  // 移动端 / 触屏（无鼠标可跟随）：关闭眼睛跟随，眼睛保持默认朝向。
-  // 判定 = 触屏指针 或 窄视口（≤640px，与移动端样式断点一致）。
   const isMobile = useRef(
     typeof window !== 'undefined' &&
-      (window.matchMedia?.('(pointer: coarse)').matches === true ||
-        window.innerWidth <= 640)
+      (window.matchMedia?.('(pointer: coarse)').matches === true || window.innerWidth <= 640)
   )
 
   useEffect(() => {
@@ -274,8 +539,7 @@ function Man2({
       const vw = window.innerWidth || 1
       const vh = window.innerHeight || 1
       const sy = window.scrollY
-      isMobile.current =
-        window.matchMedia?.('(pointer: coarse)').matches === true || vw <= 640
+      isMobile.current = window.matchMedia?.('(pointer: coarse)').matches === true || vw <= 640
       const els = POINTS.map((n) => document.querySelector(`[data-point="${n}"]`))
       const tops =
         els.length === M && els.every(Boolean)
@@ -328,10 +592,7 @@ function Man2({
     const { vw, vh, tops, galleryTop, galleryRange } = layoutRef.current
     const scrollY = window.scrollY
 
-    // 1) 由缓存的履历锚点（文档坐标）算连续索引 s：
-    //    顶部 s≈-1，首个节点居中 s=0，依次递增至末节点 s=M-1
-    // 节点停顿：对每段滚动做停顿重映射——靠近某节点的一段滚动里 s 保持不变（停顿），
-    // 段中部快速过渡到下一节点。只改"滚动→s"的节奏，glb 动画仍是 s 的线性函数。
+    // 1) 滚动进度 → 连续节点索引 s
     const d = THREE.MathUtils.clamp(cam.dwell, 0, 0.49)
     const dwell = (t: number) => {
       if (d <= 0) return t
@@ -341,10 +602,8 @@ function Man2({
     }
     let sTarget = THREE.MathUtils.clamp(frameSmooth.current / FRAMES_PER_NODE - 1, -1, M - 1)
     if (tops && tops.length === M) {
-      // 参考线在视口 NODE_LINE 高度；锚点用条目顶部（文字位置，不含底部大 padding）
       const refLine = scrollY + vh * NODE_LINE
       if (refLine <= tops[0]) {
-        // 顶部 → 首节点的渐入段：scrollY=0 时 s=-1（第 0 帧），首节点到达参考线时 s=0
         const heroScroll = Math.max(1, tops[0] - vh * NODE_LINE)
         sTarget = -1 + dwell(THREE.MathUtils.clamp(scrollY / heroScroll, 0, 1))
       } else if (refLine >= tops[M - 1]) {
@@ -359,36 +618,29 @@ function Man2({
         }
       }
     }
-    // 2) 帧驱动：先算"目标帧"（履历/作品统一，交界处两侧都是 RESUME_FRAMES → 连续），
-    //    再对最终帧做一次缓动——避免之前"平滑 s + 直读 rectTop"两路径不一致导致的瞬跳。
-    //    履历区 0–RESUME_FRAMES（节点 i→(i+1)·50）；作品区 = 入场（屏幕滑入）+ 首板块横移，直到末帧
+
+    // 2) 帧驱动
     let frameTarget = THREE.MathUtils.clamp((sTarget + 1) * FRAMES_PER_NODE, 0, RESUME_FRAMES)
     let inWorks = false
     if (galleryTop !== null) {
       const rectTop = galleryTop - scrollY
       if (rectTop < vh) {
         inWorks = true
-        // 入场段结束帧（作品屏幕完全覆盖时）：履历末尾 + 入场帧数，钳到总帧
         const entranceEnd = Math.min(RESUME_FRAMES + WORKS_ENTRANCE, totalFrames)
         if (rectTop > 0) {
-          // 作品屏幕从底部(rectTop=vh)滑到完全覆盖(rectTop=0)：入场帧段
           const pA = THREE.MathUtils.clamp(1 - rectTop / vh, 0, 1)
           frameTarget = RESUME_FRAMES + (entranceEnd - RESUME_FRAMES) * pA
         } else {
-          // 已钉住，首板块水平移入（前一整屏 100vw 横移）：入场结束 → 末帧，之后定格末帧
-          // 竖滚与横移 1:1（px）；横移 100vw = vw px
           const scrolled = THREE.MathUtils.clamp(-rectTop, 0, galleryRange)
           const pB = THREE.MathUtils.clamp(scrolled / vw, 0, 1)
           frameTarget = entranceEnd + (totalFrames - entranceEnd) * pB
         }
       }
     }
-    // 缓动程度随目标帧过渡：≤RESUME_FRAMES 正常平滑；入场段渐关；入场后 a=1（直接跟手、无 smooth）
     const smoothOff = THREE.MathUtils.smoothstep(frameTarget, RESUME_FRAMES, RESUME_FRAMES + WORKS_ENTRANCE)
     const aEff = THREE.MathUtils.lerp(a, 1, smoothOff)
     frameSmooth.current += (frameTarget - frameSmooth.current) * aEff
     const frame = frameSmooth.current
-    // 所有 clip 共享时间轴：time = frame/FPS，各自钳到自身时长
     if (actions.current.length) {
       const t = frame / FPS
       for (const { action: act, duration } of actions.current) {
@@ -398,11 +650,9 @@ function Man2({
     }
     if (frameRef) frameRef.current = frame
 
-    // 履历段用于对焦的连续索引：由平滑后的帧反推，确保对焦与镜头同步
     const s = THREE.MathUtils.clamp(frame / FRAMES_PER_NODE - 1, -1, M - 1)
 
-    // 3) 自动对焦：作品区跟随 glb focus-works 空对象；履历区按 focus 锚点插值
-    //    （在 mixer.update 之后取世界坐标，保证与当前帧一致）
+    // 3) 自动对焦
     if (focusRef) {
       if (inWorks && focusNode) {
         focusNode.getWorldPosition(focusRef.current)
@@ -423,8 +673,7 @@ function Man2({
       }
     }
 
-    // 3b) 景深：glb 带逐锚点参数（intro3d 导出）时，沿当前连续索引在相邻锚点间插值 bokeh/focusRange，
-    //     写入 refs 供 Post2 直接采用（忠实还原 intro3d）；无参数（老 glb）则写哨兵 -1 → Post2 走原全局帧混合。
+    // 3b) 景深参数
     if (dofBokehRef && dofRangeRef) {
       if (!dof.has) {
         dofBokehRef.current = -1
@@ -438,39 +687,32 @@ function Man2({
           return THREE.MathUtils.lerp(arr[iA] ?? 0, arr[iB] ?? 0, sc - iA)
         }
         dofBokehRef.current = sample(dof.bokeh, dof.startBokeh, dof.worksBokeh)
-        // focusRange 按模型 group 缩放折算到世界单位（scene 被放大 scale 倍，清晰范围需同比放大才与 intro3d 观感一致）。
         dofRangeRef.current = sample(dof.range, dof.startRange, dof.worksRange) * scale
       }
     }
 
-    // 2b) 拷贝 glb 相机世界变换到默认相机，并绕焦点做轨道式鼠标视差（焦点屏幕位置不变）
+    // 2b) 拷贝 glb 相机世界变换 + 鼠标视差
     const camera: any = get().camera
     if (glbCam && camera.isPerspectiveCamera) {
       glbCam.updateWorldMatrix(true, false)
       glbCam.matrixWorld.decompose(camPos.current, camQuat.current, camScl.current)
-      // 鼠标缓动：无限趋近目标值
       const me = 1 - Math.pow(cam.parallaxEase, dt)
       smouse.current.x += (mouse.current.x - smouse.current.x) * me
       smouse.current.y += (mouse.current.y - smouse.current.y) * me
       const ax = THREE.MathUtils.degToRad(cam.parallax)
       paraEuler.current.set(-smouse.current.y * ax, -smouse.current.x * ax, 0)
       paraQuat.current.setFromEuler(paraEuler.current)
-      // 绕焦点旋转相机位置 + 同步旋转朝向 → 焦点不动，仅四周产生视差
       tmpVec.current
         .copy(camPos.current)
         .sub(focusRef.current)
         .applyQuaternion(paraQuat.current)
-      // 移动端沿「焦点→相机」方向整体拉远：焦点屏幕位置不变，主体更小、留白更多
       if (isMobile.current) tmpVec.current.multiplyScalar(cam.mobilePullback)
       tmpVec.current.add(focusRef.current)
       camera.position.copy(tmpVec.current)
       camera.quaternion.multiplyQuaternions(paraQuat.current, camQuat.current)
-      // 移动端「时间轴阶段」把镜头整体左移，让主体从满宽文字后错开。
-      // 权重：从 Hero 渐入(s: -0.8→0.3)、进入作品区随 smoothOff 渐出 → 无跳变。
       if (isMobile.current && cam.mobileTimelineShift !== 0) {
         const tlWeight = THREE.MathUtils.smoothstep(s, -0.8, 0.3) * (1 - smoothOff)
         if (tlWeight > 0) {
-          // translateX 沿局部 +X（屏幕右）；取负 → 相机左移
           const dist = camera.position.distanceTo(focusRef.current)
           camera.translateX(-dist * cam.mobileTimelineShift * tlWeight)
         }
@@ -479,9 +721,37 @@ function Man2({
         camera.fov = glbCam.fov
         camera.updateProjectionMatrix()
       }
+
+      // 3c) Sync LOD0 transform to animated faceNode & perform distance-driven Geometry LOD switching:
+      //     Close-up (< 5.6m): full 140k bilateral-smoothed bust + 29x29 curved HD stickers
+      //     Wide (> 6.4m): 38k smooth bust + 15x15 stickers (with upgraded 2K/576px HD textures)
+      const hdGroup = lod0GroupRef.current
+      if (hdGroup) {
+        if (faceNode) {
+          hdGroup.position.copy(faceNode.position)
+          hdGroup.quaternion.copy(faceNode.quaternion)
+          hdGroup.scale.copy(faceNode.scale)
+        }
+        const camDist = camera.position.distanceTo(focusRef.current)
+        const wantLod0 = lod0ActiveRef.current ? camDist < LOD0_EXIT_DIST : camDist < LOD0_ENTER_DIST
+        if (wantLod0 !== lod0ActiveRef.current) {
+          lod0ActiveRef.current = wantLod0
+          hdGroup.visible = wantLod0
+          for (let i = 0; i < lod1Meshes.length; i++) {
+            lod1Meshes[i].visible = !wantLod0
+          }
+        }
+      }
+
+      // 3d) Interactive cursor specular glint light positioned subtly in front of focus point
+      glintPosRef.current.set(
+        focusRef.current.x + 0.55 + smouse.current.x * 1.45,
+        focusRef.current.y + 0.75 + smouse.current.y * 1.05,
+        focusRef.current.z + 2.35
+      )
     }
 
-    // 4) 眼睛跟随（用当前激活相机做屏幕投影）；移动端 / 触屏则跳过
+    // 4) 眼睛跟随
     if (!eye.enabled || eyes.length === 0 || isMobile.current) return
     const sx = eye.invertX ? -1 : 1
     const sy = eye.invertY ? -1 : 1
@@ -525,8 +795,7 @@ function Man2({
   )
 }
 
-// 后处理：DepthOfField → Bloom → SMAA。
-// DoF 焦点逐帧跟随 focusRef（自动对焦）；30–220 帧间收紧清晰范围、加大虚化。
+// Post-processing pipeline: DepthOfField → Bloom → ACES Filmic ToneMapping → Ultra SMAA
 function Post2({
   focusRef,
   frameRef,
@@ -539,15 +808,15 @@ function Post2({
   dofRangeRef: MutableRefObject<number>
 }) {
   const post = {
-    bloomIntensity: 0.45,
-    bloomThreshold: 0.88,
+    bloomIntensity: 0.34,
+    bloomThreshold: 0.9,
     dof: true,
-    startBokeh: 5.5,
-    startRange: 4.5,
-    focusBokeh: 7.5,
-    focusRange: 0.35,
+    startBokeh: 2.0,
+    startRange: 5.5,
+    focusBokeh: 5.2,
+    focusRange: 0.72,
     startBlendFrame: 48,
-    endBlendFrame: RESUME_FRAMES, // 保持第 5 节点近景景深，进入 Works（250→300）再平滑过渡回广角景深
+    endBlendFrame: RESUME_FRAMES,
   }
 
   const dofRef = useRef<any>(null)
@@ -555,25 +824,26 @@ function Post2({
     const e = dofRef.current
     if (!e) return
     if (e.target && focusRef) e.target.copy(focusRef.current)
-    // 权重 w=1 用"开始帧档"，w=0 用"聚焦点档"。
-    // 开头(f→0)和 Works 入场段(RESUME_FRAMES→RESUME_FRAMES+WORKS_ENTRANCE)取广角档；全部 5 个时间轴节点取近景聚焦档。
     const f = frameRef ? frameRef.current : 0
     const wStart = 1 - THREE.MathUtils.smoothstep(f, 0, post.startBlendFrame)
     const wEnd = THREE.MathUtils.smoothstep(f, post.endBlendFrame, RESUME_FRAMES + WORKS_ENTRANCE)
     const w = Math.max(wStart, wEnd)
     if (dofBokehRef && dofBokehRef.current >= 0) {
-      // glb 自带逐锚点景深参数（intro3d 导出）：直接采用，忠实还原 intro3d 的虚化强度/清晰范围（bokeh=0 即该点关景深）。
       e.bokehScale = dofBokehRef.current
       if (e.cocMaterial) e.cocMaterial.focusRange = Math.max(1e-4, dofRangeRef ? dofRangeRef.current : post.focusRange)
     } else {
-      // 老 glb（无逐锚点参数）：沿用原全局帧混合档位。
       e.bokehScale = THREE.MathUtils.lerp(post.focusBokeh, post.startBokeh, w)
       if (e.cocMaterial) e.cocMaterial.focusRange = THREE.MathUtils.lerp(post.focusRange, post.startRange, w)
     }
   })
 
   return (
-    <EffectComposer multisampling={4} stencilBuffer={false} depthBuffer>
+    <EffectComposer
+      multisampling={4}
+      stencilBuffer={false}
+      depthBuffer
+      frameBufferType={THREE.HalfFloatType}
+    >
       {(post.dof ? (
         <DepthOfField
           ref={dofRef}
@@ -589,23 +859,33 @@ function Post2({
         luminanceThreshold={post.bloomThreshold}
         luminanceSmoothing={0.3}
       />
-      <SMAA />
+      <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
+      <SMAA preset={SMAAPreset.ULTRA} />
     </EffectComposer>
   )
 }
 
-// 场景根组件：展示 me.glb（相机由 glb 动画 + 滚动驱动）
+// 场景根组件：展示双层 LOD me.glb / me-lod0.glb（相机由 glb 动画 + 滚动驱动）
 export default function Scene() {
   const focusRef = useRef(new THREE.Vector3(0, 1.3, 0))
   const frameRef = useRef(0)
-  // 逐锚点景深（intro3d 导出的 glb 携带）：Man2 每帧写、Post2 读。dofBokeh=-1 表示无参数 → Post2 走旧全局混合。
   const dofBokehRef = useRef(-1)
   const dofRangeRef = useRef(0.15)
+  const glintPosRef = useRef(new THREE.Vector3(0.6, 1.8, 3.2))
+
   return (
     <>
+      <StudioBackdrop />
+
       <Suspense fallback={null}>
-        <Lights />
-        <Man2 focusRef={focusRef} frameRef={frameRef} dofBokehRef={dofBokehRef} dofRangeRef={dofRangeRef} />
+        <Lights glintPosRef={glintPosRef} />
+        <Man2
+          focusRef={focusRef}
+          frameRef={frameRef}
+          dofBokehRef={dofBokehRef}
+          dofRangeRef={dofRangeRef}
+          glintPosRef={glintPosRef}
+        />
       </Suspense>
 
       <Post2 focusRef={focusRef} frameRef={frameRef} dofBokehRef={dofBokehRef} dofRangeRef={dofRangeRef} />

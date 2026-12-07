@@ -98,7 +98,7 @@ export default function App() {
             depth: true,
             powerPreference: 'high-performance',
             toneMapping: THREE.ACESFilmicToneMapping,
-            toneMappingExposure: 1.05,
+            toneMappingExposure: 1.08,
           }}
         >
           <color attach="background" args={['#0a0e16']} />
