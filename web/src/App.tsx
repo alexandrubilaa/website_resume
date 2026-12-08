@@ -39,7 +39,7 @@ function Hero({
   const opacity = useTransform(scrollY, [0, 240], [1, 0])
   const titleY = useTransform(scrollY, [0, 460], [0, -96])
   const bodyY = useTransform(scrollY, [0, 460], [0, -52])
-  const titleSpacing = useTransform(scrollY, [0, 460], ['0.01em', '0.42em'])
+  const titleSpacing = useTransform(scrollY, [0, 460], ['-0.02em', '0.36em'])
 
   return (
     <section className="hero">
