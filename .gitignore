@@ -9,6 +9,8 @@
 deploy/
 tools/
 .venv-glb/
+new_3d/
+new_3d.glb
 
 # Blender 自动备份
 *.blend1
